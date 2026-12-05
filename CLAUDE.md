@@ -314,7 +314,9 @@ Measured on 2026-11-26, so use these results rather than re-deriving them:
   the five `patched` rows differ as declared: three in
   `lightning-wallet-payments`, plus `safe-fetch.ts` (one added rule, IPv6
   multicast) and `xmlParser.ts` (MSP's rewrite of one payment recipient
-  removed).
+  removed). Since 2026-12-05 there is a sixth `patched` row,
+  `pc20-feed-validator/files/page.tsx`: four rows of its tag list that the
+  namespace does not support are removed (`podcast:payment` among them).
   `SOURCE MOVED` is a prompt to re-read, not a failure of the copy.
 
 `candr.space` is private: read it to verify a claim, but copy no code or text
