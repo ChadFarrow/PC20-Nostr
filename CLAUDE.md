@@ -529,6 +529,10 @@ and read the other one.
   not proof the read happened", not "update spec". The body is long-form:
   what was believed, what was measured, what changed, with real numbers
   where there are any.
+- **Check a JSON escape's bytes after an edit.** On 2026-12-05 an agent's file
+  tools wrote the six-character escape for `?` (backslash, `u003f`) as a bare
+  `?` in `pc20-queue.md`, twice, with no error. After writing one, run
+  `grep -o '.u003f' <file> | od -c` and look for the backslash.
 - **Review what you're committing.** `git status` and `git show --stat`
   before and after. The `.gitignore` covers `.DS_Store`, editor swap files and
   `node_modules/`, and nothing else — anything else you leave in the tree goes
