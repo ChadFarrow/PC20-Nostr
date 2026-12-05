@@ -222,6 +222,23 @@ An item with no feed entry above it cannot be resolved by anyone. Do not invent
 a feed guid for it: a wrong feed guid resolves to the wrong thing, which is
 worse than resolving to nothing, and a placeholder guid is an invented one.
 
+**Legacy means exactly two elements, and the reference got this wrong.** Until
+vector 32 the reference read any `i` tag with a `podcast:item:guid:` at position
+1 as legacy, whatever followed it, and its migration then rewrote the tag as an
+item of the feed entry above. Two longer shapes reach that path. NIP-73 allows
+an optional URL hint after the identifier, so
+`["i","podcast:item:guid:X","https://…"]` is a correct NIP-73 tag that names no
+feed. And the 2026-11-29 review (its finding 2) proposes
+`["i","podcast:item:guid:X","","podcast:guid:F"]`, which names its own feed at
+position 3. The reference filed both under the album above, and on publish
+wrote that album's guid over the writer's tag — the wrong feed, which is worse
+than none. onlyboosts vendors the reference, so it did the same; Boost Me Bitch
+carried the tag. No such tag was on the relays the review queried, so nothing
+was damaged. A longer tag is now carried whole and leaves a legacy run open, as
+any tag a writer cannot read does (vector 4). Whether a writer should read the
+second shape as an item of `F` is the review's finding 2, and a separate
+decision.
+
 ## Band order
 <a id="band-order"></a>
 

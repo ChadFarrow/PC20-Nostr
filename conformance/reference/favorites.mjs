@@ -188,7 +188,8 @@ const isStandaloneKind = (k) => k === 'podcast:publisher:guid';
  *     kind. Both `k` layouts therefore parse identically (vector 7).
  *   - An unparseable `i` is carried whole (rule 4).
  *
- * LEGACY: a two-element `podcast:item:guid:` tag predates all of this, and
+ * LEGACY: a two-element `podcast:item:guid:` tag — EXACTLY two, a longer one
+ * is carried (vector 32) — predates all of this, and
  * every list published before this revision is full of them. Its feed comes
  * from the most recent feed entry above it, which is where the old format kept
  * it. Dropping that path does not merely lose a label — an item guid alone is
@@ -262,6 +263,16 @@ export function parseTags(tags) {
       // An artist. Always a favorite: nothing else puts one on the list, and
       // it belongs to no feed.
       entries.push({ id: value, kind, medium, index, feed: null, favorited: true });
+    } else if (tag.length !== 2) {
+      // An item identifier at position 1 with ANYTHING after it is not
+      // legacy. NIP-73 puts an optional URL hint at position 2, so
+      // `['i', 'podcast:item:guid:X', 'https://…']` is a valid tag that names
+      // no feed, and a longer one may name its own feed further on. Filing
+      // either under the feed entry above rewrites another writer's tag with
+      // the wrong feed (the 2026-11-29 review, finding 3). Carry it whole
+      // (rule 4), and leave the legacy run open, as for any tag we cannot read.
+      foreign.push({ index, tag });
+      return;
     } else {
       // A two-element `podcast:item:guid:` tag — legacy only. Its feed is
       // whichever feed entry was last opened above it.

@@ -58,7 +58,27 @@ thin shim (`boostmebitch/scripts/conformance-adapter.mjs`,
 first run of each found real defects (below), and four vectors the document
 itself had wrong.
 
-## Scored against the current 31, on 2026-09-08
+## Scored against 32, on 2026-12-05
+
+Vector 32 (legacy is exactly two elements) is green in both apps, at
+`boostmebitch@295678dc` and `stablekraft-app@5b6e2fa8`, run against the vectors
+on the PC20-Nostr branch `spec/legacy-is-two-elements`. It was red only in the
+reference, which filed a longer item tag under the album above it; onlyboosts
+vendors that reference, so it waits for a fresh copy.
+
+| | boostmebitch@295678dc | stablekraft-app@5b6e2fa8 |
+|---|---|---|
+| score | 29 of 32 | 27 of 32 |
+| red | 25, 26, 27 | 16, 18, 28, 30, 31 |
+
+Vector 32 pins only what both already do: both tags carried byte for byte, and
+neither filed under the album. The two apps still differ beyond that on the
+item-first tag. Boost Me Bitch reads it as an item of the feed it names, claims
+it and bands it; the reference now carries it as a tag it cannot read and
+leaves its run in wire order. No app writes such a list today. Settling that
+difference is the review's finding 2.
+
+## Scored against 31, on 2026-09-08
 
 Run today: the vectors at PC20-Nostr `3f44c19` against `boostmebitch@7503ac5`
 and `stablekraft-app@fba7681`. **Both score 25 of 31.** Which six differ, and

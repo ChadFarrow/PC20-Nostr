@@ -345,3 +345,13 @@ STILL HOLD, and the claim must survive, because that claim is what stops you
 re-adding what somebody else deleted. A test that retires on absence alone
 passes the first two and fails this one.
 
+**32. Legacy is exactly two elements.** Read a list where an album entry is
+followed by two item tags that are NOT legacy: a `podcast:item:guid:` with a
+NIP-73 URL hint at position 2, and one that names its own feed at position 3
+(`["i","podcast:item:guid:X","","podcast:guid:F"]`). Republish: both come back
+byte for byte, neither is rewritten as an item of the album above, and the
+baseline claims neither for that album. A reader that tells legacy by position
+1 alone files both under the album, and the migration of vector 27 then writes
+that wrong feed into somebody else's tag. How a writer reads the second tag
+beyond that is not pinned here.
+
