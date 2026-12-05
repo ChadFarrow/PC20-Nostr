@@ -52,6 +52,13 @@ A **reference repo with five parts**, none of which is an application.
    and had to be split. A rule whose reason a reader cannot find is still a
    rule, so a rule may ship without a note entry; a note entry may never state
    a rule the spec does not.
+
+   `notes/pc20-favorites-review-2026-11-29.md` is not a fourth carrier. It is
+   a dated review of the spec against the NIPs, added on 2026-12-05 so its
+   proposed changes can be discussed; none of them is made, and Chad decides
+   which ones land. Keep its findings as written. A proposal that is accepted
+   goes into the three files above like any other rule, and every claim in
+   the review is about the commits its "Read at" table names.
 2. **The playback-events spec.** `nip-value-playback-events.md` — kinds
    3369 / 33369 / 23369, for publishing what a streaming-sats or auto-boost
    payment was for, so the metadata reaches something other than the
