@@ -20,7 +20,7 @@ do not rewrite existing prose into STE.
 
 ## What this repo is
 
-A **reference repo with five parts**, none of which is an application.
+A **reference repo with six parts**, none of which is an application.
 
 1. **The favorites spec.** `pc20-favorites.md` — an app-neutral format for
    sharing Podcasting 2.0 guids between apps over Nostr, as a single
@@ -101,12 +101,28 @@ A **reference repo with five parts**, none of which is an application.
    because it must name bots and tools that are not live sites, and
    `check-recipes.sh` step 8 refuses two of those names in the catalog.
    Its vectors are prose until the wording is approved.
+6. **The Up Next queue draft.** `pc20-queue.md` — one private replaceable
+   event at kind `10334` that holds a user's play queue, so one app can add
+   an episode and another can play it. Reed asked for it (boostmebitch#523);
+   the first use planned is adding on onlyboosts.social and playing in
+   Boost Me Bitch. A **draft for Chad and Reed**, written 2026-12-05: no app
+   writes it yet. Chad settled three things that day — private (NIP-44 to
+   self), the item-first tag
+   `["i","podcast:item:guid:X","","podcast:guid:F"]` from the favorites
+   review's finding 2, and the number `10334` — so do not reopen them without
+   him. It reuses the favorites spec's rule 1 (trusted read) and rule 4
+   (carry) by reference and replaces its baseline with a per-device log of
+   changes plus a `previous` tag; read
+   `notes/pc20-queue-rationale.md#previous` before touching either. Reed has
+   not yet chosen between that design and add-request events. Its 22 vectors
+   are prose until the format is approved. Test events go only to the
+   sandbox test relay with throwaway keys, never to public relays.
 
-One page sits outside those five. `pc20-favorites-feed-guid-migration.md` says
+One page sits outside those six. `pc20-favorites-feed-guid-migration.md` says
 what `stablekraft-app` and `boostmebitch` each have to change so an item entry
 carries the guid of its feed, read at `4722dd8` and `938f90d`. With the boost
-survey's "What each would change" list, it is one of two places here that tell
-another repo what to do, and it is a **plan, not an extraction** —
+survey's "What each would change" list and the queue rationale's "Who would
+build what", it is one of three places here that tell another repo what to do, and it is a **plan, not an extraction** —
 no line of it has run in either app. It is therefore the page that rots
 fastest: every line number in it is a claim about a file this repo does not
 own. Re-read before trusting it, correct it or delete it, and never let it
