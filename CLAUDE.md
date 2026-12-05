@@ -42,7 +42,7 @@ A **reference repo with five parts**, none of which is an application.
    | file | holds | normative |
    |---|---|---|
    | `pc20-favorites.md` | the rules, roughly one line each | yes |
-   | `conformance/vectors.md` | the 31 vectors, stated as behaviors | yes |
+   | `conformance/vectors.md` | the 32 vectors, stated as behaviors | yes |
    | `notes/pc20-favorites-rationale.md` | why each rule exists, what was measured, what was rejected | no |
 
    The spec links a rule to its reason with a `(why)` and to its vector by
@@ -68,11 +68,11 @@ A **reference repo with five parts**, none of which is an application.
    `claude/new-relay-type-draft-6osmum`. Read its privacy section first.
    Per-track receipts under a listener's own key are a public timestamped
    listening history, and "share my boosts" is not consent for that.
-3. **The conformance suite.** `conformance/` — the favorites spec's 31 test
+3. **The conformance suite.** `conformance/` — the favorites spec's 32 test
    vectors, executable. `node --test conformance/vectors.test.mjs` (name the
    file, not the directory: `node --test conformance/` fails to resolve on
    Node 22). Zero dependencies, no build step. An implementer points the
-   adapter at their own merge and runs the same 31. The reference under
+   adapter at their own merge and runs the same 32. The reference under
    `conformance/reference/` is **authored** — it has never served traffic, and
    it is there so the assertions have something to run against.
 4. **The catalog.** `catalog/` — working features from ChadFarrow's
@@ -257,6 +257,7 @@ stricter than vector 25, stage 3 of the feed-guid migration is deliberately
 unshipped (26), and vector 27's "a writer may not claim an entry it carries"
 contradicts the adopt-what-you-render model `adapter.d.ts` documents by name.
 That last one is a question for this repo, not a defect over there.
+At `295678dc` (2026-12-05) it scores 29 of the 32, red on the same three.
 
 `stablekraft-app` was NOT checked. It is not cloned on the machine this was
 written on and it is outside that session's repository scope, so nothing here
@@ -483,7 +484,7 @@ and read the other one.
   implementer learns the expensive way.
 - **A vector that no mutation can kill is not a vector.** Before adding one,
   break the reference on purpose and confirm yours is what fails.
-  `conformance/README.md` carries the matrix; every one of the 31 is killed by
+  `conformance/README.md` carries the matrix; every one of the 32 is killed by
   at least one mutation, and the first two rows of that table are the defects
   that actually reached production on 2026-08-25.
 - **The feed-guid migration has shipped data behind it, unlike the marker.**

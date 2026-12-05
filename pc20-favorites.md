@@ -21,7 +21,7 @@ This document is rules. The reasons, the measurements and the history are in
 own with a `(why)`. Every **MUST** here is a claim about bytes, so another app
 can check it. The few **SHOULD**s are about what the user sees — no other app
 can observe those, and they still decide whether somebody trusts their own
-library. The 31 test vectors are stated in
+library. The 32 test vectors are stated in
 [conformance/vectors.md](conformance/vectors.md) and are code you can run
 against your own merge:
 
@@ -86,7 +86,7 @@ there, the user chose it.
 | `["i","podcast:guid:F"]` | feed favorite — a podcast or an album |
 | `["i","podcast:guid:F","podcast:item:guid:X"]` | item `X` of feed `F` — an episode or a track |
 | `["i","podcast:publisher:guid:P"]` | artist; belongs to no feed |
-| `["i","podcast:item:guid:X"]` | **legacy** item; feed from the entry above |
+| `["i","podcast:item:guid:X"]` | **legacy** item, exactly two elements; feed from the entry above |
 
 Position 1 is the feed, position 2 is the item, and **nothing is defined past
 position 2.** Every entry names its own feed, so no reader reconstructs it from
@@ -124,6 +124,10 @@ entry above. Every list published before this revision looks like that.
 ([why](notes/pc20-favorites-rationale.md#legacy-items))
 
 - **A reader MUST accept both forms.**
+- **Legacy is exactly two elements.** A `podcast:item:guid:` tag with anything
+  after it — a NIP-73 URL hint, or a feed named further on — is not legacy.
+  Carry it whole (rule 4) and never file it under the entry above: that
+  rewrites another writer's tag with the wrong feed. (Vector 32)
 - **A writer rewrites such a tag on its next publish**, replacing the whole tag
   — position 1 included — from the feed it just read positionally. The rewrite
   must be idempotent, or the list republishes on every load. (Vector 27)

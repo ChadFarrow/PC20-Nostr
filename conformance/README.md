@@ -1,6 +1,6 @@
 # Conformance suite
 
-The 31 test vectors that pin
+The 32 test vectors that pin
 [`../pc20-favorites.md`](../pc20-favorites.md), as code you can run against
 your own implementation. They are stated as behaviors in
 [`vectors.md`](vectors.md) beside this file.
@@ -130,6 +130,7 @@ One line each. The full statement of every vector is in
 | 29 | A removal suspended while the list changes mode — lost for one cycle, then for good |
 | 30 | An emptied `medium` run left behind, so an empty `content` reads as one somebody owns |
 | 31 | A baseline claim outliving its entry, so the next app to write that entry has it deleted |
+| 32 | An item tag longer than two elements read as legacy — a NIP-73 URL hint, or a feed named further on — and rewritten as an item of the album above |
 
 ## The suite is mutation-tested
 
@@ -178,6 +179,7 @@ breaking the reference on purpose and confirming the right one fails:
 | Read an item's feed from the entry above it, ignoring position 1 | **5, 25, 26** |
 | Drop the legacy path, so a two-element item names no feed | **4, 27** |
 | Republish a legacy item without rewriting it | **27** |
+| Read any `podcast:item:guid:` at position 1 as legacy, whatever its length | **32** |
 | Invent a feed guid for an item whose feed nobody knows | **20** |
 | Key an entry on position 1 alone rather than on the pair | 2, 3, 10, 11, 18, 19, **25, 26** |
 | Derive an entry's `k` kind from position 1 alone | **6** |
@@ -198,7 +200,7 @@ production on 2026-08-25, and they are why this directory exists.
 ## `reference/`
 
 An **authored** implementation — it has never served traffic. It exists so the
-31 assertions have something to run against, and as a worked example to read
+32 assertions have something to run against, and as a worked example to read
 beside the spec. It is not a recommendation and not an extraction.
 
 For code a real site runs, see

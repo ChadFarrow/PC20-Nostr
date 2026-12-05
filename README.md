@@ -91,14 +91,14 @@ only because nothing on this list is private; it is carried verbatim, never
 assumed.
 
 Adding it to a third? The spec is about 360 lines of rules; the reasons are in
-a separate note, and the 31 test vectors run against your own code:
+a separate note, and the 32 test vectors run against your own code:
 
 ```bash
 node --test conformance/vectors.test.mjs
 ```
 
 No dependencies and no build step — point the adapter at your merge and the
-same 31 run against it. → **[conformance/](conformance/)**. Both existing apps
+same 32 run against it. → **[conformance/](conformance/)**. Both existing apps
 found their defects by shipping instead; one of them logged fifteen, and the
 worst passed every check the other fourteen added.
 

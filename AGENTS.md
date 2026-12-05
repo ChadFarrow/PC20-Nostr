@@ -73,7 +73,7 @@ Two draft specs live at the root:
 between apps over Nostr) and
 [`nip-value-playback-events.md`](nip-value-playback-events.md). Implement
 against those two only; the other documents explain them and define nothing.
-`conformance/` runs the favorites spec's 31 test vectors against your code.
+`conformance/` runs the favorites spec's 32 test vectors against your code.
 Terms: [`GLOSSARY.md`](GLOSSARY.md).
 
 ## License
