@@ -72,11 +72,16 @@ vendors that reference, so it waits for a fresh copy.
 | red | 25, 26, 27 | 16, 18, 28, 30, 31 |
 
 Vector 32 pins only what both already do: both tags carried byte for byte, and
-neither filed under the album. The two apps still differ beyond that on the
-item-first tag. Boost Me Bitch reads it as an item of the feed it names, claims
-it and bands it; the reference now carries it as a tag it cannot read and
-leaves its run in wire order. No app writes such a list today. Settling that
-difference is the review's finding 2.
+neither filed under the album. Beyond that, Boost Me Bitch and the reference
+still read the item-first tag differently. Boost Me Bitch reads it as an item
+of the feed it names, claims it and bands it; the reference carries it as a tag
+it cannot read and leaves its run in wire order. Measured on vector 32's list
+with the URL-hint tag removed, adding one album: the two publish the same tags
+and the same `k` tags in a different order. They do not loop — Boost Me Bitch
+reorders once, the reference keeps that order, and then neither publishes. With
+the URL-hint tag present, both leave the run in wire order and publish the same
+bytes. No app writes such a list today. Settling the difference is the review's
+finding 2.
 
 ## Scored against 31, on 2026-09-08
 

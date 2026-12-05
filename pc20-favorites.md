@@ -21,7 +21,7 @@ This document is rules. The reasons, the measurements and the history are in
 own with a `(why)`. Every **MUST** here is a claim about bytes, so another app
 can check it. The few **SHOULD**s are about what the user sees — no other app
 can observe those, and they still decide whether somebody trusts their own
-library. The 31 test vectors are stated in
+library. The 32 test vectors are stated in
 [conformance/vectors.md](conformance/vectors.md) and are code you can run
 against your own merge:
 

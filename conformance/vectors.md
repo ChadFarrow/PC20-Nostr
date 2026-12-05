@@ -1,4 +1,4 @@
-# The 31 test vectors
+# The 32 test vectors
 
 Behaviors a conforming implementation must pin, stated so they can be written
 against any test runner. They are executable in
