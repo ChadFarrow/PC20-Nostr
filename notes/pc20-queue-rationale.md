@@ -216,10 +216,37 @@ the removal was deliberate; if it was not, your add was lost.
   uses a `previous` tag of 8-character id prefixes for timeline references.
 - **8 hex characters are 32 bits.** A false match among 10 entries is about 1
   in 400 million.
-- **The read-back after a publish keeps the chain short.** The ten-deep limit
-  only matters if ten publishes land between a publish and its read-back.
 - **It costs about 120 bytes per event.** It is public, and says only what
   relays already know: that the queue changed.
+
+**When a change is final.** The first draft dropped a change from the log as
+soon as the device read back its own event. A builder check on 2026-12-05
+found the hole: another writer can read the older event, wait minutes on a
+NIP-46 or NIP-55 signer, and then publish over the change after it was
+dropped. Three rules close it:
+
+- **A change is final when a later event names it**, or when its event has
+  stood as the newest for 30 seconds. Until then it stays in the log, where
+  applying it again changes nothing.
+- **A writer checks again after its signer returns.** If the list moved on
+  while it waited, it throws the signed event away. Then the 30 seconds
+  need to cover only the time a publish takes to reach the relays.
+- **A change counts as sent only when a relay answered `OK` `true`.** An
+  event that no relay took must not raise the mark, or every later read looks
+  stale and the device never publishes again.
+
+**When the chain is full.** A device that published, then went away for a
+day, can come back to a list ten publishes on, whose `previous` no longer
+reaches its event. It cannot tell, so the spec picks a default: if the event
+was accepted and the list is at least 10 minutes newer, the change is final.
+By then the other writers almost certainly read it and built on it, so
+re-applying is far likelier to bring back an episode already played than to
+recover a lost add.
+
+**What is left.** Writers that publish within about a second of each other,
+past the check after signing, can still lose one change. So can a device that
+has no mark yet and reaches only relays holding a stale copy. Both are the
+favorites format's limits too.
 
 ## Never publish on a stale read
 <a id="stale-read"></a>
@@ -228,8 +255,20 @@ The [favorites review](pc20-favorites-review-2026-11-29.md), finding 1,
 counted stale copies on live relays: damus 5 of 19, purplepag.es 3 of 12,
 wavlake 2 of 3, nostr.wine 2 of 7, ditto 2 of 29. A writer that reads an old
 copy and publishes over it erases every change after that copy. The trusted
-read cannot catch it — the stale relay answered. A device can: it remembers the
-newest queue event it has seen, its own included.
+read cannot catch it — the stale relay answered. A device can: it keeps a
+**mark**, the newest queue event it has read or seen accepted, and stops the
+cycle on any read older than that.
+
+- **Older is NIP-01's order**, not `created_at` alone: an event that lost a tie
+  (same second, higher id) is older than the one that won it.
+- **Stop the cycle, do not just skip the publish.** A stale copy can make a
+  pending change look done — an `add X` on a copy that still holds `X` — and
+  a cycle that went on would drop it.
+- **The mark is kept across page loads**, with the log. An app that forgets
+  it at every load, as a site of full page loads would, has no protection on
+  its next read.
+- **The read waits for every reached relay**, and takes the newest event among
+  them, not the first to arrive. The first answer can be the stale one.
 
 The `created_at` rule is the review's: max(now, read + 1). A device with a slow
 clock otherwise signs an event older than the one it read, and the relays keep

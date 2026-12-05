@@ -143,35 +143,55 @@ Run it after a change (SHOULD wait about 3 seconds after the last one), on
 load, when the app comes back into view, and when a subscription delivers a
 new event.
 
+The device keeps two things, per pubkey, across page loads: the **log**, and
+the **mark** — the newest event of this kind it has read, or published and
+seen accepted. "Newer" is NIP-01's order: the later `created_at`; on a tie,
+the lower id. A change is **sent in** an event when a relay you read answered
+`OK` `true` to that event; until then it is unsent.
+
 1. **Read, and never publish on a read you do not trust.** Rule 1 of the
-   favorites spec applies. Read from the relays you publish to. Take the newest
-   `created_at`; on a tie, the lowest id (NIP-01). (Vectors 13, 22)
-2. **Never publish on a read older than an event you already saw.** Keep the
-   newest `created_at` of this kind that you read or published. A read that
-   returns an older event is stale: publish nothing, and read again later.
-   (Vector 11) ([why](notes/pc20-queue-rationale.md#stale-read))
+   favorites spec applies. Read from the relays you publish to, give every
+   reached relay its chance to answer, and take the newest event among all
+   of them — not the first to arrive. (Vectors 13, 22)
+2. **A read older than the mark is stale. Stop the cycle.** Do nothing more
+   with it — no confirm, no apply, no publish — and read again later. (Vectors
+   11, 27) ([why](notes/pc20-queue-rationale.md#stale-read))
 3. **Open `content`.** A `content` you cannot decrypt, or a plaintext that is
-   not an array of string arrays, is a degraded read: publish nothing. SHOULD
+   not an array of string arrays, is a degraded read: stop the cycle. SHOULD
    say on screen that the queue could not be opened. (Vector 14)
-4. **Confirm.** For each change in the log that you have published: if the
-   event you read is one you sent it in, or its `previous` names one, the
-   change is done — drop it from the log. Whatever happened to that entry
-   after that is another device's choice. (Vectors 9, 10)
-5. **Apply the rest of the log** to the list you read. Drop each change that
-   changed nothing.
+4. **Confirm.** A change sent in an event `P` is final — drop it from the
+   log — when:
+   - the event you read names `P` in its `previous`; or
+   - the event you read is `P`, and `P`'s `created_at` is at least 30 seconds
+     old; or
+   - the event you read holds 10 `previous` values, none of them `P`, and is
+     at least 10 minutes newer than `P`.
+
+   Whatever happened to that entry after that is another device's choice.
+   (Vectors 9, 10, 23, 25)
+   ([why](notes/pc20-queue-rationale.md#previous))
+5. **Apply the log** to the list you read, in order. Drop an **unsent**
+   change that changes nothing. Keep a **sent** change until step 4 drops it,
+   even when it changes nothing. (Vectors 2, 26)
 6. **Publish only when the list changed.** Compare the decrypted arrays, never
    the ciphertext: NIP-44 draws a new nonce each time. (Vector 16)
-7. **Publish** the new list, with `previous` as [above](#the-event), and
+7. **Sign** the new list, with `previous` as [above](#the-event), and
    `created_at` = max(now, the read event's `created_at` + 1). If the read
    event is more than 10 minutes ahead of your clock, publish nothing and
-   SHOULD say so. Keep the changes you sent in the log, with the id of every
-   event you sent them in, until a later cycle confirms them. (Vector 12)
-8. **Run the cycle again** a few seconds after a publish. That read is how
-   step 4 tells a change that was lost to another writer from one that
-   another device undid.
+   SHOULD say so. (Vector 12)
+8. **Check again before you publish.** If an event newer than the one you
+   read has arrived since — or the signer took more than a few seconds and a
+   fresh read shows one — throw the signed event away and run the cycle
+   again. A signer can hold a request for minutes. (Vector 24)
+9. **Publish.** When a relay you read answers `OK` `true`, mark the changes in
+   it as sent in this event, and raise the mark to it. With no such answer,
+   the changes stay unsent and the mark stays where it was. (Vector 26)
+10. **Run the cycle again** a few seconds after a publish, and again after 30
+    seconds. Those reads are how step 4 tells a change another writer lost
+    from one another device undid.
 
 An app that only adds runs the same cycle with one `add` in its log, and keeps
-the log until the add is confirmed — across a page load too.
+the log and the mark until the add is final — across page loads too.
 
 ### Carry what you cannot read
 
@@ -193,7 +213,7 @@ Rule 4 of the favorites spec applies, to `content` and to the tags:
 - **Refuse to publish a plaintext past 60,000 bytes** — favorites'
   [Private lists](pc20-favorites.md#private-lists) rule, and its reason.
   (Vector 21)
-- **No `?` in the plaintext.** Write `?`, as favorites'
+- **No `?` in the plaintext.** Write `\u003f`, as favorites'
   [Private lists](pc20-favorites.md#private-lists) says. (Vector 20)
 
 ## Relays and updates
@@ -227,6 +247,9 @@ Alternatives considered are in
   times you change your queue — often the end of an episode — stay visible.
   Waiting before a publish blurs them; it does not hide them.
 - **Two reorders at once: the later one wins** for the entries both moved.
+- **Two writers within about a second can still lose one change**, and so can
+  a device with no mark yet that reaches only stale relays.
+  ([why](notes/pc20-queue-rationale.md#previous))
 
 ## Test vectors
 
@@ -249,18 +272,23 @@ are events; their `previous` is written newest first.
 | 8 | the app shows 50; read 120 entries; log `remove` one | publish 119 entries; an `add` would be refused |
 | 9 | `E0 = [A]`. This device publishes `P = [A, X]`, previous `E0`. Another app publishes `O = [A, Y]`, previous `E0`, and `O` wins. This device reads `O` | `P` is not in `O`'s `previous`: publish `[A, Y, X]`, previous `O, E0` |
 | 10 | this device publishes `P = [A, X]`. Another device reads `P`, plays `X` and publishes `G1 = [A]`, previous `P, …`. This device reads `G1` | `G1` names `P`: the add is done. Publish nothing; `X` stays off |
-| 11 | this device saw an event at `created_at` 1000; a read returns one at 990 | publish nothing; read again later |
+| 11 | the mark is an event at `created_at` 1000; a read returns one at 990, or one at 1000 with a higher id | stale: stop the cycle; read again later |
 | 12 | the read event's `created_at` is 5 s ahead of the clock / 1 hour ahead | `created_at` = read + 1 / publish nothing, and say so |
 | 13 | two events, the same `created_at` | the one with the lower id is the queue |
 | 14 | decrypt fails, or the plaintext is `{}` | publish nothing; say the queue could not be opened |
 | 15 | the tags hold `["i","podcast:item:guid:x","","podcast:guid:f"]` | not played, not moved into `content`, carried; new entries go in `content` |
 | 16 | the read list re-encrypted, nothing changed | publish nothing |
 | 17 | the user moved `K` after `A`, above `A` was `H`; another device removed `A` | `K` goes right after `H`; with `H` gone too, to the top |
-| 18 | read `[A, B]`; the user clears, having seen `A, B`; another app added `C` before this read | publish `[C]` |
+| 18 | the user clears, having seen `[A, B]`; another app added `C` meanwhile, so the read is `[A, B, C]` | publish `[C]` |
 | 19 | the last entry is removed | `content` `""` |
-| 20 | an item guid holds `?` | the plaintext holds `?` |
+| 20 | an item guid holds `?` | the plaintext holds `\u003f` |
 | 21 | the plaintext would pass 60,000 bytes | publish nothing; say so |
 | 22 | no event in hand; two relays answered empty, a third reached relay stayed silent | rule 1 of the favorites spec: not trusted, publish nothing |
+| 23 | this device publishes `P = [A, X]`, built on `E0`, and its read-back 2 s later returns `P`. Another writer read `E0`, checked again just before `P` reached it, and publishes `O = [A, Y]` 1 s after `P`; `O` wins | at 2 s the add is not final (`P` is under 30 s old); the read 30 s later returns `O`, which does not name `P`: publish `[A, Y, X]` |
+| 24 | this device read `E0` and asked the signer; it answered 40 s later; meanwhile `P` arrived | throw the signed event away; run the cycle on `P` |
+| 25 | an `add X` was sent in `P` two hours ago and never confirmed; the read holds 10 `previous` values, none `P`, and lacks `X` | the add is final: drop it; `X` stays off |
+| 26 | the publish of `P` got no `OK` `true` from any relay read | the change stays unsent; the mark stays; the next cycle applies it again, and drops it if it changes nothing |
+| 27 | a sent `add X` is in the log; a read returns a stale copy, older than the mark, that holds `X` | stop the cycle: the add is neither confirmed nor dropped |
 
 ---
 

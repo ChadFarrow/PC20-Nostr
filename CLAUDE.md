@@ -114,7 +114,7 @@ A **reference repo with six parts**, none of which is an application.
    (carry) by reference and replaces its baseline with a per-device log of
    changes plus a `previous` tag; read
    `notes/pc20-queue-rationale.md#previous` before touching either. Reed has
-   not yet chosen between that design and add-request events. Its 22 vectors
+   not yet chosen between that design and add-request events. Its 27 vectors
    are prose until the format is approved. Test events go only to the
    sandbox test relay with throwaway keys, never to public relays.
 
