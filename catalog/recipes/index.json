@@ -93,7 +93,7 @@
       "tier": "drop-in",
       "summary": "A page that checks a podcast RSS feed against nineteen Podcasting 2.0 namespace tags and reports what is present, missing or malformed.",
       "states": [
-        "patched"
+        "extracted"
       ],
       "files": 1,
       "dependencies": {},
