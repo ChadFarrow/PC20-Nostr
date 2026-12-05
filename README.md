@@ -43,11 +43,11 @@ in one file. The code is MIT ([LICENSE](LICENSE)).
 
 ## The specs
 
-Five documents discuss the favorites format, and **only the two under
-Normative define anything an implementation has to match.** The other three are
-background: they record why a rule exists, how a decision was reached, and what
-each app has to change, and an implementation written against them will not
-interoperate. If you are implementing, read the normative pair and stop there.
+Six documents discuss the favorites format, and **only the two under
+Normative define anything an implementation has to match.** The other four are
+background: they record why a rule exists, how a decision was reached, what
+each app has to change, and what a review proposes, and an implementation
+written against them will not interoperate. If you are implementing, read the normative pair and stop there.
 
 Both normative specs are proposals with real failure modes behind them, not
 settled practice. Both use self-assigned kinds — check the registry for a
@@ -175,6 +175,13 @@ guid of its feed. Both rebuild `i` tags from their own model today, which
 strips that guid — and an item guid is not an address on its own, so the first
 stage is work in both repos and it comes before either may write one. It is a
 work plan for two named repos, not a rule any third app has to follow.
+
+**[notes/pc20-favorites-review-2026-11-29.md](notes/pc20-favorites-review-2026-11-29.md)**
+is a review of the favorites spec against the Nostr NIPs, with proposed
+changes: a `created_at` rule, a relay rule, a fix for longer item-first tags,
+registering kind 10333, and an option to put the item first in its `i` tag.
+None of them is made. It is there to be discussed; a proposal becomes a rule
+only when it is written into the spec and its vectors.
 
 ## Working on this repo
 
