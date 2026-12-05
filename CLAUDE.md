@@ -104,7 +104,7 @@ A **reference repo with six parts**, none of which is an application.
 6. **The Up Next queue draft.** `pc20-queue.md` — one private replaceable
    event at kind `10334` that holds a user's play queue, so one app can add
    an episode and another can play it. Reed asked for it (boostmebitch#523);
-   the first use planned is adding on onlyboosts.social and playing in
+   it was asked for as adding on onlyboosts.social and playing in
    Boost Me Bitch. A **draft for Chad and Reed**, written 2026-12-05: no app
    writes it yet. Chad settled three things that day — private (NIP-44 to
    self), the item-first tag
@@ -114,7 +114,7 @@ A **reference repo with six parts**, none of which is an application.
    (carry) by reference and replaces its baseline with a per-device log of
    changes plus a `previous` tag; read
    `notes/pc20-queue-rationale.md#previous` before touching either. Reed has
-   not yet chosen between that design and add-request events. Its 27 vectors
+   not yet chosen between that design and add-request events. Its 29 vectors
    are prose until the format is approved. Test events go only to the
    sandbox test relay with throwaway keys, never to public relays.
 

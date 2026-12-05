@@ -44,8 +44,8 @@ that plays — so two writers working from the same read is not an edge case.
 ## A queue is not a playlist
 <a id="not-a-playlist"></a>
 
-On 2026-12-05 Fountain proposed working together on a NIP-51 list format for
-RSS playlists that travel between apps. No draft of it exists yet. A queue is
+A NIP-51 list format for RSS playlists that travel between apps has been
+suggested. No draft of it exists yet. A queue is
 an ordered list of items, which is close to a playlist, so the question is
 whether one format serves both. **The item tag can be shared. The kind should
 not be.** Three facts decide it:
@@ -65,7 +65,9 @@ not be.** Three facts decide it:
    playlist editor that rebuilds its tags can drop or reorder its entries.
 
 Size separates them too. A queue of 50 items is about 8 KB encrypted. Chad's
-longest musicL playlist (MMM, 2,085 songs) would be about 240 KB as `i` tags,
+MMM playlist — 2,086 `<podcast:remoteItem>` tags in
+[`docs/MMM-music-playlist.xml`](https://github.com/ChadFarrow/chadf-musicl-playlists/blob/86a5b9c/docs/MMM-music-playlist.xml)
+at `chadf-musicl-playlists@86a5b9c` — would be about 240 KB as `i` tags,
 computed, not measured — past the 65,536-byte default of
 [strfry](https://github.com/hoytech/strfry/blob/master/strfry.conf) and the
 131,072-byte default of
@@ -110,7 +112,7 @@ is not unused.
 2026-12-03, from an app not identified.
 
 A queue lives for days, so moving to another number later — for a NIP that
-Fountain and others agree on — is cheap: read the old event once, write the
+other apps agree on — is cheap: read the old event once, write the
 new one.
 
 ## The queue is private
@@ -126,7 +128,7 @@ finished, and when. That is a timed listening history — the exact concern the
 [playback events spec](../nip-value-playback-events.md) puts first for its
 receipts.
 
-What made it affordable: both planned apps already do NIP-44 for private
+What made it affordable: both apps it was asked for already do NIP-44 for private
 favorites. onlyboosts opens and seals the private half through its login
 widget's signer, and a signer without NIP-44 is read-and-carry only there
 (`docs/favorites.md` at
@@ -151,8 +153,7 @@ What it still costs:
 [favorites review](pc20-favorites-review-2026-11-29.md), finding 2, proposes
 for kind `10333`. Position 1 is the item, which is what NIP-73 readers and the
 `#i` index expect; position 2 is NIP-73's URL hint; position 3 is the feed.
-Fountain flagged the old, feed-first form on 2026-12-05. Chad chose the new
-form for the queue the same day.
+Chad chose the new form for the queue on 2026-12-05.
 
 - **No migration.** No queue data exists, so the queue starts in the form a
   NIP author would ask for.
@@ -226,8 +227,10 @@ NIP-46 or NIP-55 signer, and then publish over the change after it was
 dropped. Three rules close it:
 
 - **A change is final when a later event names it**, or when its event has
-  stood as the newest for 30 seconds. Until then it stays in the log, where
-  applying it again changes nothing.
+  stood as the newest for 30 seconds after a relay accepted it. Until then it
+  stays in the log, where applying it again changes nothing. The count starts
+  at the `OK`, not at `created_at`: `created_at` is set before the signer
+  runs, and a signer can hold an event for minutes.
 - **A writer checks again after its signer returns.** If the list moved on
   while it waited, it throws the signed event away. Then the 30 seconds
   need to cover only the time a publish takes to reach the relays.
@@ -269,6 +272,11 @@ cycle on any read older than that.
   its next read.
 - **The read waits for every reached relay**, and takes the newest event among
   them, not the first to arrive. The first answer can be the stale one.
+- **A stale read needs a way out.** The mark can rise on one relay's answer.
+  If that relay then loses the event, every later read is older than the mark
+  and the device would never publish again. So after a minute of stale reads
+  it sends the marked event again — its own signed bytes, which any relay may
+  take and no new signature is needed for.
 
 The `created_at` rule is the review's: max(now, read + 1). A device with a slow
 clock otherwise signs an event older than the one it read, and the relays keep
@@ -398,5 +406,5 @@ confirmed. Its signing still uses the device clock for favorites
 - **Design A or B** for onlyboosts — Reed's call.
 - **One default relay set** for both apps, beyond NIP-65.
 - **How Boost Me Bitch shows an add that arrives while it plays.**
-- **Whether Fountain's playlist format uses the same item tag.** If it does,
+- **Whether a future RSS playlist format uses the same item tag.** If it does,
   the two can share a parser.

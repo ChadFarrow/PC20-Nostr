@@ -7,8 +7,7 @@ Find an episode or a song in one Podcasting 2.0 app, add it to your queue, and
 play it from that queue in another app. One private list, one event, at kind
 `10334`.
 
-The first use planned is adding on onlyboosts.social and playing in Boost Me
-Bitch. An app that only adds needs [Writing](#writing) and nothing about
+It was asked for as: add on onlyboosts.social, play in Boost Me Bitch. An app that only adds needs [Writing](#writing) and nothing about
 playback.
 
 **Writing is the part with teeth.** Every app may write this event, and it is
@@ -145,30 +144,35 @@ new event.
 
 The device keeps two things, per pubkey, across page loads: the **log**, and
 the **mark** — the newest event of this kind it has read, or published and
-seen accepted. "Newer" is NIP-01's order: the later `created_at`; on a tie,
-the lower id. A change is **sent in** an event when a relay you read answered
-`OK` `true` to that event; until then it is unsent.
+seen accepted, kept whole, signed bytes and all. "Newer" is NIP-01's order:
+the later `created_at`; on a tie, the lower id. A change is **sent in** an
+event when a relay you read answered `OK` `true` to that event — note the time
+of that answer; until then the change is unsent. A change sent again is sent
+in every event it went out in.
 
 1. **Read, and never publish on a read you do not trust.** Rule 1 of the
    favorites spec applies. Read from the relays you publish to, give every
    reached relay its chance to answer, and take the newest event among all
    of them — not the first to arrive. (Vectors 13, 22)
 2. **A read older than the mark is stale. Stop the cycle.** Do nothing more
-   with it — no confirm, no apply, no publish — and read again later. (Vectors
-   11, 27) ([why](notes/pc20-queue-rationale.md#stale-read))
+   with it — no confirm, no apply, no publish — and read again later. If the
+   reads stay stale for a minute, send the mark event again, its own signed
+   bytes, to the relays you publish to; SHOULD say so on screen if they refuse
+   it. (Vectors 11, 27, 28)
+   ([why](notes/pc20-queue-rationale.md#stale-read))
 3. **Open `content`.** A `content` you cannot decrypt, or a plaintext that is
    not an array of string arrays, is a degraded read: stop the cycle. SHOULD
    say on screen that the queue could not be opened. (Vector 14)
-4. **Confirm.** A change sent in an event `P` is final — drop it from the
-   log — when:
+4. **Confirm.** A change is final — drop it from the log — when any event
+   `P` it was sent in passes one of these:
    - the event you read names `P` in its `previous`; or
-   - the event you read is `P`, and `P`'s `created_at` is at least 30 seconds
-     old; or
+   - the event you read is `P`, and at least 30 seconds have passed since a
+     relay accepted `P` — counted from the `OK`, not from `created_at`; or
    - the event you read holds 10 `previous` values, none of them `P`, and is
      at least 10 minutes newer than `P`.
 
    Whatever happened to that entry after that is another device's choice.
-   (Vectors 9, 10, 23, 25)
+   (Vectors 9, 10, 23, 25, 29)
    ([why](notes/pc20-queue-rationale.md#previous))
 5. **Apply the log** to the list you read, in order. Drop an **unsent**
    change that changes nothing. Keep a **sent** change until step 4 drops it,
@@ -183,9 +187,10 @@ the lower id. A change is **sent in** an event when a relay you read answered
    read has arrived since — or the signer took more than a few seconds and a
    fresh read shows one — throw the signed event away and run the cycle
    again. A signer can hold a request for minutes. (Vector 24)
-9. **Publish.** When a relay you read answers `OK` `true`, mark the changes in
-   it as sent in this event, and raise the mark to it. With no such answer,
-   the changes stay unsent and the mark stays where it was. (Vector 26)
+9. **Publish.** When a relay you read answers `OK` `true`, record the changes
+   in it as sent in this event too, with the time, and raise the mark to it.
+   With no such answer, the changes are not sent in this event and the mark
+   stays where it was. (Vector 26)
 10. **Run the cycle again** a few seconds after a publish, and again after 30
     seconds. Those reads are how step 4 tells a change another writer lost
     from one another device undid.
@@ -284,11 +289,13 @@ are events; their `previous` is written newest first.
 | 20 | an item guid holds `?` | the plaintext holds `\u003f` |
 | 21 | the plaintext would pass 60,000 bytes | publish nothing; say so |
 | 22 | no event in hand; two relays answered empty, a third reached relay stayed silent | rule 1 of the favorites spec: not trusted, publish nothing |
-| 23 | this device publishes `P = [A, X]`, built on `E0`, and its read-back 2 s later returns `P`. Another writer read `E0`, checked again just before `P` reached it, and publishes `O = [A, Y]` 1 s after `P`; `O` wins | at 2 s the add is not final (`P` is under 30 s old); the read 30 s later returns `O`, which does not name `P`: publish `[A, Y, X]` |
+| 23 | this device publishes `P = [A, X]`, built on `E0`, and its read-back 2 s later returns `P`, because `O` has not reached those relays yet. Another writer read `E0`, checked again just before `P` reached it, and publishes `O = [A, Y]` 1 s after `P`; `O` wins | at 2 s the add is not final (`P` is under 30 s old); the read 30 s later returns `O`, which does not name `P`: publish `[A, Y, X]` |
 | 24 | this device read `E0` and asked the signer; it answered 40 s later; meanwhile `P` arrived | throw the signed event away; run the cycle on `P` |
 | 25 | an `add X` was sent in `P` two hours ago and never confirmed; the read holds 10 `previous` values, none `P`, and lacks `X` | the add is final: drop it; `X` stays off |
 | 26 | the publish of `P` got no `OK` `true` from any relay read | the change stays unsent; the mark stays; the next cycle applies it again, and drops it if it changes nothing |
 | 27 | a sent `add X` is in the log; a read returns a stale copy, older than the mark, that holds `X` | stop the cycle: the add is neither confirmed nor dropped |
+| 28 | every read for a minute returns an event older than the mark | send the mark event again, unchanged; the next read is fresh, or the app says the relays refused it |
+| 29 | as 23, but the signer held `P` for 2 minutes, so `P`'s `created_at` is 2 minutes old when a relay accepts it | the 30 s count from the `OK`: the read-back 2 s later still does not make the add final |
 
 ---
 
