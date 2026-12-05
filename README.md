@@ -1,7 +1,7 @@
 # PC20-Nostr
 
 Working code from five live Podcasting 2.0 sites, packaged so you can drop a
-feature into your own app. Plus two draft specs for carrying Podcasting 2.0 data
+feature into your own app. Plus draft specs for carrying Podcasting 2.0 data
 over Nostr.
 
 New to the terms? → **[GLOSSARY.md](GLOSSARY.md)**
@@ -153,6 +153,20 @@ proposal for review, and Chad answered its five open questions on 2026-11-16.
 what eight repos write today, and
 [notes/pc20-boost-notes-rationale.md](notes/pc20-boost-notes-rationale.md)
 why each rule is there.
+
+**[pc20-queue.md](pc20-queue.md)** keeps one Up Next queue across apps: add an
+episode in one, play it from the queue in another. One replaceable event at
+kind `10334`, private (NIP-44 to your own key), its entries in play order:
+
+```json
+["i","podcast:item:guid:cc59b81e-28a0-4e55-a457-54285c06830a","","podcast:guid:bfd4d7c4-eec0-5f6b-90b0-c1eae84b2392"]
+```
+
+Every app may write it and it drains at every finished episode, so each writer
+replays its own changes onto what it reads, and a `previous` tag tells a lost
+add from an episode another device already played. No app writes it yet.
+[notes/pc20-queue-rationale.md](notes/pc20-queue-rationale.md) says why each
+rule is there, and why a queue is not a playlist.
 
 ### Background — not specs, do not implement against these
 
