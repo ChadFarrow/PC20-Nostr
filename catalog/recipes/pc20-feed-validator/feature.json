@@ -7,18 +7,11 @@
   "source": {
     "repo": "ITDV-Lightning",
     "ref": "origin/main",
-    "sha": "4bc69b2",
+    "sha": "98b1882",
     "paths": ["app/feed-validator/page.tsx"]
   },
   "files": [
-    {
-      "from": "files/page.tsx",
-      "to": "app/feed-validator/page.tsx",
-      "state": "patched",
-      "fixes": [
-        "Corrected the tag list against the Podcasting 2.0 namespace (podcast-namespace docs/1.0.md at d4036dc). Removed four rows the site lists: podcast:payment, which is not a namespace tag; a second podcast:episode described as the episode type (podcast:episode is the episode number, and the two rows shared one React key); and item/podcast:guid and item/podcast:medium, whose only parent is <channel>. item/podcast:episode is now described as the episode number. Nothing else changed: the diff against the site is in the tag list only."
-      ]
-    }
+    { "from": "files/page.tsx", "to": "app/feed-validator/page.tsx" }
   ],
   "dependencies": {},
   "peer": {

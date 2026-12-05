@@ -65,15 +65,11 @@ syntactically Podcasting 2.0", not "this feed works".
 
 ## Provenance
 
-Taken from `ITDV-Lightning` at `origin/main` `4bc69b2`,
-`app/feed-validator/page.tsx`, and `patched`: its tag list is checked against
-the Podcasting 2.0 namespace, [`docs/1.0.md`](https://github.com/Podcastindex-org/podcast-namespace/blob/d4036dc/docs/1.0.md)
-at `d4036dc`. The site's list has four rows that the namespace does not
-support: `podcast:payment`, which is not a namespace tag; a second
-`podcast:episode` that calls it the episode type (it is the episode number,
-and the two rows share one React key); and `item/podcast:guid` and
-`item/podcast:medium`, whose only parent is `<channel>`. The patch removes
-those four rows and calls `item/podcast:episode` the episode number. Nothing
-else changed: the diff against the site is in the tag list only. Copy the file
-as it is, and do not diff it against the site and "fix" the difference. Run
-`../../check-drift.sh` to confirm the base still matches.
+Taken byte-identical from `ITDV-Lightning` at `origin/main` `98b1882`,
+`app/feed-validator/page.tsx`. Run `../../check-drift.sh` to confirm it still
+matches. Its tag list was checked against the Podcasting 2.0 namespace,
+[`docs/1.0.md`](https://github.com/Podcastindex-org/podcast-namespace/blob/d4036dc/docs/1.0.md)
+at `d4036dc`: every `podcast:` name in it is a namespace tag, and an
+`item/podcast:` row names only a tag that can sit inside an `<item>`. The site
+checks that list with `scripts/check-feed-validator.ts`; this catalog ships
+the page only.
