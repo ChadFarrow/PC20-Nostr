@@ -42,7 +42,7 @@ A **reference repo with five parts**, none of which is an application.
    | file | holds | normative |
    |---|---|---|
    | `pc20-favorites.md` | the rules, roughly one line each | yes |
-   | `conformance/vectors.md` | the 32 vectors, stated as behaviors | yes |
+   | `conformance/vectors.md` | the 34 vectors, stated as behaviors | yes |
    | `notes/pc20-favorites-rationale.md` | why each rule exists, what was measured, what was rejected | no |
 
    The spec links a rule to its reason with a `(why)` and to its vector by
@@ -381,20 +381,30 @@ and read the other one.
   PAIR — dedupe or claim on the item guid alone and two items in two feeds
   fold into one — and a writer that rebuilds entries as `["i", id]` does not
   drop a label, it makes those favorites unresolvable by everyone forever.
-- **A feed favorite and an item favorite differ only in length.** Both carry
-  `podcast:guid:<feedGuid>` at position 1, exactly as `remoteItem` uses one
-  required attribute for both. Three things follow. A key, dedupe or lookup on
-  position 1 alone folds a feed favorite together with every item favorite
-  under it. An entry's KIND is the kind of its LAST identifier — position 2
-  when there is one — or `#k` discovery stops finding item favorites at all.
+- **A feed favorite and a feed-first item favorite differ only in length.**
+  Both carry `podcast:guid:<feedGuid>` at position 1, exactly as `remoteItem`
+  uses one required attribute for both. Three things follow. A key, dedupe or
+  lookup on position 1 alone folds a feed favorite together with every item
+  favorite under it. An entry that names an item is of KIND
+  `podcast:item:guid` wherever the item sits — position 2 feed-first,
+  position 1 item-first, where the LAST identifier is the feed — or `#k`
+  discovery stops finding item favorites at all.
   And a position 2 you cannot read makes the entry unreadable, never a feed
   favorite: guess and a newer writer's entry becomes a followed show.
-- **Relays index position 1, which is now the feed guid for both.** So `#i`
-  for a feed returns the feed favorite and every item favorite from it
-  together, there is no per-item filter on these kinds, and publishing one
-  saved episode puts the show into that index. A kind:1 boost note still tags
-  the episode as `podcast:item:guid:<itemGuid>`, so a `#i` written for one
-  does not find the other — say so rather than letting it be discovered.
+- **Relays index position 1, which is the feed guid in the form writers
+  write.** So `#i` for a feed returns the feed favorite and every feed-first
+  item favorite from it together, and publishing one saved episode puts the
+  show into that index. A kind:1 boost note tags the episode as
+  `podcast:item:guid:<itemGuid>`, and so does the item-first form, so a `#i`
+  written for one finds only the item-first part of a list — say so rather
+  than letting it be discovered.
+- **The item-first form is read by everyone and written by no one, yet.**
+  `["i","podcast:item:guid:X",<hint or "">,"podcast:guid:F"]` is item X of
+  feed F, the same pair as feed-first. Every reader reads it; every writer
+  carries it byte for byte and never converts it back; no writer originates it
+  until a later version of the spec says so, after every app reads it (the
+  rollout of 2026-12-13). A writer that sends it early has it filed under the
+  album above by any app still on the old reader.
 - **One favorite, one tag.** A feed entry appears only when the user favorited
   the feed. Nothing is on the list for structural reasons, so there is no
   favorite-versus-placement question and no marker to answer it. A brief
@@ -484,12 +494,12 @@ and read the other one.
   implementer learns the expensive way.
 - **A vector that no mutation can kill is not a vector.** Before adding one,
   break the reference on purpose and confirm yours is what fails.
-  `conformance/README.md` carries the matrix; every one of the 32 is killed by
+  `conformance/README.md` carries the matrix; every one of the 34 is killed by
   at least one mutation, and the first two rows of that table are the defects
   that actually reached production on 2026-08-25.
 - **The feed-guid migration has shipped data behind it, unlike the marker.**
-  Every list in production writes items as two elements. A reader must accept
-  both forms — `["i","podcast:guid:F","podcast:item:guid:X"]` is an item
+  Lists in production wrote items as two elements. A reader must accept
+  both forms (and the item-first form above) — `["i","podcast:guid:F","podcast:item:guid:X"]` is an item
   entry, while a two-element `["i","podcast:item:guid:X"]` takes its feed from
   the entry above, as before — and a writer rewrites the WHOLE tag on its next
   publish, moving the identifier to position 2 rather than appending. Both

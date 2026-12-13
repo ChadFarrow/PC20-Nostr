@@ -83,6 +83,13 @@ the URL-hint tag present, both leave the run in wire order and publish the same
 bytes. No app writes such a list today. Settling the difference is the review's
 finding 2.
 
+Since the spec branch `favorites-spec-fixes` (2026-12-13) the reference reads
+the item-first tag as Boost Me Bitch does — an item of the feed it names,
+claimed as the pair and banded with that feed's items — and the vectors pin it
+(6, 26, 27, 32). Vectors 33 and 34 are new there, and neither app above has
+been scored against them. Vector 33 needs two new adapter exports, `newest`
+and `nextCreatedAt`.
+
 ## Scored against 31, on 2026-09-08
 
 Run today: the vectors at PC20-Nostr `3f44c19` against `boostmebitch@7503ac5`

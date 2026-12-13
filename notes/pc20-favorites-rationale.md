@@ -36,12 +36,17 @@ replaceable event, so there is exactly one per pubkey.
 
 This is a dedicated kind rather than NIP-78 app-data, chosen to avoid ambiguity
 with generic app-data or bookmark-list consumers that might render or interpret
-kind 30078 differently. As of this writing, kind `10333` is unclaimed in the
-[Nostr kind
-registry](https://github.com/nostr-protocol/nips/blob/master/README.md), but it
-is self-assigned, not registered via any NIP — confirm there is still no
-collision before depending on it in production, and treat the spec as the
-canonical claim on it.
+kind 30078 differently. Kind `10333` is in no NIP: the
+[NIPs kind table](https://github.com/nostr-protocol/nips/blob/master/README.md)
+does not list it, and neither does
+[registry-of-kinds](https://github.com/nostr-protocol/registry-of-kinds). It is
+self-assigned, not registered, and **unregistered is not unused**. The
+[2026-11-29 review](pc20-favorites-review-2026-11-29.md#4-kind-10333-is-unregistered-but-other-software-uses-the-number)
+found other software on the number: ClawVine uses it as a heartbeat, and four
+pubkeys published non-favorites events on it in February and March 2026,
+before the first commit of this spec. Confirm there is still no collision
+before depending on it in production. Registering it, and a guard against
+publishing over a foreign `10333`, are open.
 
 ### Why not NIP-51 kind 10054
 
@@ -85,6 +90,69 @@ Self-assignment is not free, and the cost is worth naming: a kind collision is
 worse than a `d`-tag collision, because relay filters are kind-scoped, so a
 later NIP landing on 10333 would put two unrelated event types into every query
 either app makes.
+
+## Relays
+<a id="relays"></a>
+
+Every writer that publishes to the user's write relays puts the newest copy
+where every reader looks, which is what NIP-65 is for. Both shipped writers
+already did this when the rule was written (2026-12-13): Boost Me Bitch and
+OnlyBoosts both use the user's write relays, so the rule cost neither of them
+anything.
+
+The rule deliberately does not require the read set to equal the publish set.
+OnlyBoosts publishes to relays it does not wait on when it reads (damus,
+snort), because they are slow to answer and still worth a copy. Requiring the
+two sets to match would make it either drop those copies or read slower.
+
+## Which copy is the list
+<a id="newest-copy"></a>
+
+A replaceable event has one live copy per relay, and relays disagree. On
+2026-12-13 one account's relays held three versions of its list: the newest
+(461 entries), one from nine hours earlier on nostr.wine (460), and one from
+2026-09-23 on purplepag.es (449, missing 43 of the newest and holding 31 it
+does not). relay.ditto.pub returned twenty versions of another account's list
+for a single REQ. On 2026-09-08 a favorite failed to reach Boost Me Bitch from
+OnlyBoosts because primal held an old copy.
+
+A writer that merges into a stale copy drops every entry added since — not by
+the removal row, but because they were never in the read — and its publish
+then wins, because it is the newest. The tie-break is NIP-01's own, so a relay
+and a client pick the same copy.
+
+A reader that never writes owes the rule too: without it, which list it shows
+depends on which relay answered first.
+
+## `created_at`
+<a id="created-at"></a>
+
+NIP-01 keeps the newer of two copies. A device whose clock runs behind signs an
+event older than the one on the relay, the relay keeps the old one, and if it
+still answers `OK` the writer records its baseline. On the next read the entry
+is missing, the baseline names it, and the merge does not add it again: the
+favorite is lost. `max(now, read.created_at + 1)` makes every publish newer
+than the copy it was merged into, whatever the clock says. Both writers did
+this before the rule was written (Boost Me Bitch #818; OnlyBoosts' served
+code), and the 2026-11-29 review is where it was asked for (its finding 1).
+
+## Letter case
+<a id="letter-case"></a>
+
+A `<podcast:guid>` is a UUIDv5, and a UUID is the same UUID in either case
+(RFC 9562 prints it in lower case and reads it in either). Every feed guid the
+2026-11-29 review found on relays was lower case, so writing lower case costs
+nothing, and comparing without case means two spellings of one feed cannot
+become two favorites. An item guid has no such rule: it is whatever the feed
+put in `<guid>`, often a permalink, where `/EP/1` and `/ep/1` can be different
+pages. So it is copied and compared byte for byte.
+
+`medium` has the same problem with live data behind it: one account's list
+holds both `musicL` and `musicl` runs. The choice was between comparing without
+case and requiring the namespace's spelling. Requiring the spelling cannot fix
+the tags already on relays — a writer carries another writer's `medium` tag as
+it read it — so the runs would stay split for good. Comparing without case
+joins them now, and costs one `toLowerCase`.
 
 ## An entry names its own feed
 <a id="entry-names-its-feed"></a>
@@ -235,9 +303,42 @@ wrote that album's guid over the writer's tag — the wrong feed, which is worse
 than none. onlyboosts vendors the reference, so it did the same; Boost Me Bitch
 carried the tag. No such tag was on the relays the review queried, so nothing
 was damaged. A longer tag is now carried whole and leaves a legacy run open, as
-any tag a writer cannot read does (vector 4). Whether a writer should read the
-second shape as an item of `F` is the review's finding 2, and a separate
-decision.
+any tag a writer cannot read does (vector 4). The second shape is now read as
+an item of `F` — see [the item-first form](#item-first).
+
+## The item-first form
+<a id="item-first"></a>
+
+The feed-first tag puts the item's identifier where NIP-73 puts its optional
+URL hint. So a generic NIP-73 reader sees a favorite of the show, with the
+"URL" `podcast:item:guid:X`; `#i` for an episode finds none of these
+favorites, though NIP-73 exists so that clients can find every event about an
+identifier; and a NIP-22 comment or NIP-25 reaction on the same episode cannot
+be found with the same filter. The 2026-11-29 review (its finding 2) proposed
+`["i","podcast:item:guid:X","","podcast:guid:F"]`, and the 2026-12-13
+walk-through put it first in the rollout as a form to read.
+
+It keeps what the feed-first form was for. The tag still names its own feed, so
+sorting and bands stay safe. The prefix at position 1 tells a feed from an
+item, which answers the objection [below](#what-this-format-does-not-do) to
+putting the item first. It costs 3 bytes an item entry (the `""`), about 1.7%
+on the largest list measured. What it gives up: `#i` for a feed no longer
+returns the items saved from it.
+
+**Readers first, writers after**, the order the [feed-guid
+migration](#legacy-items) and [private lists](#private-list-sequencing) both
+needed. Until vector 32, the reference and OnlyBoosts filed this tag under the
+album above it and wrote that album's guid over it. A writer that sends the new
+form before every app reads it has its entries rewritten with the wrong feed
+by the first app that has not caught up. So this version makes reading it
+mandatory and forbids originating it, and a later version turns writing on.
+Boost Me Bitch already read it as an item of `F` (#818); a feed-first writer
+carries it byte for byte and never converts it back, so a list in which one app
+has started writing item-first does not oscillate between the forms.
+
+BMB's experiment PR #815 measured the relay side on strfry: `#i` for an episode
+finds item-first tags and misses feed-first ones, and `#i` for a show no longer
+returns saved episodes.
 
 ## Band order
 <a id="band-order"></a>
