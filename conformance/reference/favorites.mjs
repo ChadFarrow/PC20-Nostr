@@ -54,7 +54,7 @@ export const feedIdOf = (guid) => FEED_PREFIX + guid;
  * An identifier in the letter case it is compared in.
  *
  * A feed guid and a publisher guid are UUIDs, and a UUID is the same UUID in
- * either case (RFC 9562), so two writers that spell one differently still
+ * either case (RFC 4122 §3, RFC 9562 §4), so two writers that spell one differently still
  * mean one favorite. An item guid is whatever string the feed chose — often a
  * permalink, where case can matter — so it is compared byte for byte.
  *
@@ -67,6 +67,14 @@ export function normalId(identifier) {
   if (!GUID_KINDS.includes(k)) return identifier;
   return k + ':' + identifier.slice(k.length + 1).toLowerCase();
 }
+
+/** A baseline claim in the case its key compares in: an item claim is the
+ *  pair `itemClaim` builds, anything else an identifier. */
+const normalClaim = (claim) => {
+  if (typeof claim !== 'string') return claim;
+  const at = claim.lastIndexOf(' @ ');
+  return at === -1 ? normalId(claim) : itemClaim(claim.slice(0, at), claim.slice(at + 3));
+};
 
 /** Two `medium` values name the same run when they match without letter case:
  *  `musicL` and `musicl` are both on relays today. Null matches only null. */
@@ -106,10 +114,13 @@ export function itemIdOf(tag) {
  * item's position 2 tells them apart — so an entry key that reads position 1
  * alone folds a feed favorite together with every item favorite under it.
  *
- * Relay `#i` filters match position 1 alone, which is now the feed guid for
- * both. A `#i` for a feed therefore returns the feed favorite and every item
- * favorite from it, and a per-item `#i` on this kind is not available. See
+ * Relay `#i` filters match position 1 alone, which is the feed guid for
+ * both in the feed-first form. A `#i` for a feed therefore returns the feed
+ * favorite and every feed-first item favorite from it. An item-first entry is
+ * indexed under its item, and has the same key as its feed-first twin. See
  * "What this format does not do".
+ *
+ * Feed and publisher guids compare without letter case (`normalId`).
  */
 export const keyOf = (entry) =>
   entry.feed === null || entry.feed === undefined
@@ -157,7 +168,8 @@ const isFeedKind = (k) => k === 'podcast:guid';
  * The kind an ENTRY declares, which is not always the kind of its identifier.
  *
  * `podcast:guid:<feedGuid>` with an item guid beside it IS an item entry, so
- * it declares `podcast:item:guid`. Reading the prefix alone would drop that
+ * it declares `podcast:item:guid`. The item-first form needs no special case:
+ * its position 1 is the item, though its LAST identifier is the feed. Reading the prefix alone would drop that
  * kind off every list whose item favorites are all written the current way,
  * and `#k` discovery would stop finding item favorites entirely.
  *
@@ -203,6 +215,9 @@ const isStandaloneKind = (k) => k === 'podcast:publisher:guid';
  *     position 2, the order `<podcast:remoteItem>` uses. It does not depend on
  *     the entry above it, so sorting or rebuilding the array cannot move it to
  *     another feed.
+ *   - A `podcast:item:guid:` `i` with a `podcast:guid:` at POSITION 3 is the
+ *     ITEM-FIRST form of an item favorite: the item, its NIP-73 URL hint (or
+ *     ''), the feed. Read, never originated here, carried byte for byte.
  *   - A `podcast:guid:` `i` with something UNREADABLE at position 2 is
  *     neither. It is carried whole rather than read as a feed favorite, or a
  *     newer writer's entry silently becomes a followed show.
@@ -309,6 +324,7 @@ export function parseTags(tags) {
         index,
         feed: feedGuidOf(tag[3]),
         legacy: false,
+        itemFirst: true,
       });
     } else if (tag.length !== 2) {
       // An item identifier at position 1 with ANYTHING after it is not
@@ -925,9 +941,10 @@ export function plan({
   canReadPrivate = true,
   userChose = false,
 }) {
+  // Claims compare as keys do: feed and publisher guids without letter case.
   const base = {
-    public: [...(baseline?.public ?? [])],
-    private: [...(baseline?.private ?? [])],
+    public: (baseline?.public ?? []).map(normalClaim),
+    private: (baseline?.private ?? []).map(normalClaim),
   };
 
   // Rule 1. A read you don't trust is not an empty list. Publishing on one

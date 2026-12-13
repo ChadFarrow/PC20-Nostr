@@ -207,6 +207,10 @@ breaking the reference on purpose and confirming the right one fails:
 | Compare item guids without letter case | **34** |
 | Originate a feed guid in the case the app holds it | **34** |
 | Compare `medium` values with letter case | **34** |
+| Let an item-first tag close a legacy run | **32** |
+| Let an item-first tag open a legacy run | **32** |
+| Band an item-first item with the albums | **32** |
+| Compare baseline claims with letter case | **34** |
 
 The first two rows are not hypothetical. They are the two defects that reached
 production on 2026-08-25, and they are why this directory exists.

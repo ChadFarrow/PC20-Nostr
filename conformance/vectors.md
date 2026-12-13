@@ -370,7 +370,10 @@ baseline claims neither for that album. A reader that tells legacy by position
 1 alone files both under the album, and the migration of vector 27 then writes
 that wrong feed into somebody else's tag. Then pin the reader's half: the
 second tag is item-first, an item of the feed it names at position 3; the
-first names no feed and stays unreadable.
+first names no feed and stays unreadable. An item-first tag names its own
+feed, so it neither opens nor closes a legacy run — a legacy item after one
+still takes the feed entry above both — and it is banded with the items of its
+feed, after the albums.
 
 **33. The newest copy is the list, and your publish is newer still.** Relays
 keep stale copies. Hand `newest` several copies in either order: it returns
@@ -384,7 +387,9 @@ baseline recorded on its `OK` makes the loss permanent (vector 10).
 
 **34. Letter case: a feed guid and a medium compare without it, an item guid
 with it.** Read a list holding one feed in upper case while holding and
-claiming it in lower case: nothing publishes, because it is one favorite. Add
+claiming it in lower case: nothing publishes, because it is one favorite. The
+mirror: the list in lower case, a baseline claiming it in upper case, the
+device no longer holding it — the removal goes through. Add
 a new feed held in upper case: it is written in lower case, and the one you
 read keeps its case. Then two items of one feed whose guids differ only in
 case are two favorites, because an item guid is whatever string the feed

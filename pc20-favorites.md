@@ -36,8 +36,9 @@ pubkey. Republishing the full tag list replaces the previous version wholesale,
 and that replacement *is* the sync mechanism.
 
 `10333` is **self-assigned, not NIP-allocated**, and relay filters are
-kind-scoped, so a collision costs every query either app makes. Confirm there
-is still none. ([why](notes/pc20-favorites-rationale.md#kind-choice))
+kind-scoped, so a collision costs every query either app makes. Unregistered is
+not unused: other software has published events on it.
+([why](notes/pc20-favorites-rationale.md#kind-choice))
 
 ```json
 {
@@ -225,7 +226,7 @@ entry with one call:
 URL-encode `X`: item guids are often URLs. `/episodes/byguid` refuses an item
 guid with no feed beside it, which is why every item entry names its feed. An
 artist's `P` is the guid of the publisher feed — the feed whose
-`<podcast:medium>` is `publisher` — so it resolves like any feed.
+`<podcast:medium>` is `publisher` — so it is looked up with the feed call.
 
 ## Tag order
 
@@ -359,8 +360,8 @@ writer destroying another writer's entries; it costs a reader nothing.
 
 What a reader owes is short, and every line of it is above:
 
-- **Take the newest copy**, the lowest `id` on a tie.
-  ([Which copy is the list](#which-copy-is-the-list))
+- **Read the user's write relays, and take the newest copy**, the lowest `id`
+  on a tie. ([Relays](#relays), [Which copy is the list](#which-copy-is-the-list))
 - **Accept all three item forms** — feed-first, item-first, and the legacy two.
   ([Entries](#entries))
 - **Accept both `k` layouts, and ignore `k` when parsing entries.** Derive the

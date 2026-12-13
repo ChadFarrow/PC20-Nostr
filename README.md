@@ -98,7 +98,7 @@ node --test conformance/vectors.test.mjs
 ```
 
 No dependencies and no build step — point the adapter at your merge and the
-same 32 run against it. → **[conformance/](conformance/)**. Both existing apps
+same 34 run against it. → **[conformance/](conformance/)**. Both existing apps
 found their defects by shipping instead; one of them logged fifteen, and the
 worst passed every check the other fourteen added.
 

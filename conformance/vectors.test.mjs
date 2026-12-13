@@ -2327,6 +2327,27 @@ test('32. Legacy is exactly two elements', () => {
     assert.ok(!out.baselineIfLanded[place].includes(claim(ITEM_A2, FEED_A)), place + ': claimed the item for the album above');
   }
 
+  // An item-first tag names its own feed, so it neither opens nor closes a
+  // legacy run: a legacy item after one still takes the feed entry above both.
+  // And it bands with the other items of its feed — band 3, after the albums.
+  const run = parseTags([['medium', 'music'], ['i', FEED_A], itemFirst(ITEM_B1, FEED_B), ['i', ITEM_A1]]);
+  assert.equal(
+    run.entries.find((e) => e.id === ITEM_A1)?.feed,
+    guidOf(FEED_A),
+    'an item-first tag opened or closed a legacy run',
+  );
+  const banded = plan({
+    read: ev([ALT, ['medium', 'music'], itemFirst(ITEM_B1, FEED_B), item(ITEM_A2, FEED_B), ['i', FEED_A], K_FEED, K_ITEM]),
+    local: [feed(FEED_C, 'music', [], true)],
+    baseline: base(),
+    mode: 'public',
+  });
+  assert.deepEqual(
+    ids(banded.publish.tags),
+    [FEED_A, FEED_C, ITEM_B1, ITEM_A2],
+    'an item-first item was not banded with the items of its feed',
+  );
+
   // And the reader's half: the item-first tag IS an item, of FEED_B. The
   // URL-hint tag names no feed and stays unreadable.
   const parsed = parseTags(read.tags);
@@ -2349,10 +2370,11 @@ test('33. The newest copy is the list, and your publish is newer still', () => {
   const tieLow = { ...ev([ALT, ['i', FEED_C]]), id: ID('a'), created_at: 1_700_000_500 };
 
   assert.equal(typeof newest, 'function', 'the adapter exports no `newest`');
-  assert.equal(newest([older, newer]), newer, 'an older copy was taken for the list');
-  assert.equal(newest([newer, older]), newer, 'the first copy to arrive was taken for the list');
-  assert.equal(newest([newer, tieLow]), tieLow, 'a tie went to the higher id');
-  assert.equal(newest([tieLow, newer]), tieLow, 'a tie went to the copy that arrived first');
+  // Compared by id, so an adapter that returns a copy of the event passes.
+  assert.equal(newest([older, newer])?.id, newer.id, 'an older copy was taken for the list');
+  assert.equal(newest([newer, older])?.id, newer.id, 'the first copy to arrive was taken for the list');
+  assert.equal(newest([newer, tieLow])?.id, tieLow.id, 'a tie went to the higher id');
+  assert.equal(newest([tieLow, newer])?.id, tieLow.id, 'a tie went to the copy that arrived first');
   assert.equal(newest([]), null, 'no copy is not a list');
 
   // The writer's half. A device whose clock runs behind signs an event OLDER
@@ -2378,6 +2400,18 @@ test('34. Letter case: a feed guid and a medium compare without it, an item guid
     mode: 'public',
   });
   assert.equal(same.publish, null, 'one feed in two letter cases was read as two favorites');
+
+  // The mirror: the list in lower case, the baseline claiming it in upper case,
+  // and the device no longer holding it. It is the same feed, so the claim is
+  // the user's removal, and the entry goes.
+  const removed = plan({
+    read: ev([ALT, ['medium', 'podcast'], ['i', FEED_A], ['i', FEED_C], K_FEED]),
+    local: [feed(FEED_C, 'podcast', [], true)],
+    baseline: base([UPPER, FEED_C]),
+    mode: 'public',
+  });
+  assert.ok(removed.publish, 'a removal claimed in another letter case must publish');
+  assert.deepEqual(ids(removed.publish.tags), [FEED_C], 'a removal was lost to letter case');
 
   // What a writer ORIGINATES is lower case; what it read keeps its own.
   const added = plan({

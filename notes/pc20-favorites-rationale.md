@@ -110,8 +110,8 @@ two sets to match would make it either drop those copies or read slower.
 
 A replaceable event has one live copy per relay, and relays disagree. On
 2026-12-13 one account's relays held three versions of its list: the newest
-(461 entries), one from nine hours earlier on nostr.wine (460), and one from
-2026-09-23 on purplepag.es (449, missing 43 of the newest and holding 31 it
+(2026-12-12T21:06Z, 461 entries), one on nostr.wine from 2026-12-12T03:25Z
+(460), and one from 2026-09-23 on purplepag.es (449, missing 43 of the newest and holding 31 it
 does not). relay.ditto.pub returned twenty versions of another account's list
 for a single REQ. On 2026-09-08 a favorite failed to reach Boost Me Bitch from
 OnlyBoosts because primal held an old copy.
@@ -139,8 +139,9 @@ code), and the 2026-11-29 review is where it was asked for (its finding 1).
 ## Letter case
 <a id="letter-case"></a>
 
-A `<podcast:guid>` is a UUIDv5, and a UUID is the same UUID in either case
-(RFC 9562 prints it in lower case and reads it in either). Every feed guid the
+A `<podcast:guid>` is a UUIDv5, and a UUID is the same UUID in either case:
+RFC 4122 §3 outputs its hex digits in lower case and reads them in either, and
+RFC 9562 §4 allows upper, lower or mixed case in the text form. Every feed guid the
 2026-11-29 review found on relays was lower case, so writing lower case costs
 nothing, and comparing without case means two spellings of one feed cannot
 become two favorites. An item guid has no such rule: it is whatever the feed
