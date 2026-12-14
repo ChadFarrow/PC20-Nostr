@@ -408,3 +408,8 @@ event and it must be signed again, which the rule exists to avoid; send it to
 a relay that is current and the send is noise; miss the tie and a relay keeps
 a copy no reader takes for the list.
 
+The exception — hold the send while your own safety check doubts the newest
+list — has no vector. The check is the app's and the spec names none, so the
+reference has nothing to run it against; the one case it could state, a flag
+in and nothing sent, is a pass-through no real defect fails.
+

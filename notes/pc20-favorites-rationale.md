@@ -137,9 +137,10 @@ reads or publishes to.
 
 Sending the newest event back is the cheapest repair. It is the event that is
 already signed, so it needs no key, no new `created_at` and no prompt, and it
-works from any read. It cannot destroy anything: by NIP-01 a relay keeps the
-newer of two copies, so the worst case is a relay that ignores it. It is not a
-publish, so rule 5 is not involved.
+works from any read. It cannot lose an entry of the newest list: by NIP-01 a
+relay keeps the newer of two copies, so the worst case is a relay that ignores
+it. What it does destroy is the older copy, which is why it has an exception
+([below](#resend-hold)). It is not a publish, so rule 5 is not involved.
 
 **Its limit.** It makes old copies rarer; it does not make them impossible. It
 helps only after some read has seen both the old copy and a newer one. An app
@@ -150,6 +151,27 @@ than the newest this device has seen — and was not chosen (2026-12-13).
 
 A relay that answered with no copy at all is outside this rule. Whether it gets
 the event too is not decided.
+
+## Holding the send back
+<a id="resend-hold"></a>
+
+The newest list is not always the one the user wants. When it was wiped by
+mistake, the older copy on a stale relay is the only way back, and sending the
+newest event there deletes it. OnlyBoosts guards its list with its own checks
+and holds the send while they doubt it: the list shrank sharply, it cannot be
+checked, or the relay's copy is one the check never compared. It sends once the
+member presses Keep (ReedBTC/onlyboosts#5, read at `dd03ecbb`). The case that
+made the last of the three necessary: a fresh browser read three private
+versions, 81 entries, then a wipe to 2, then 3. The shrink check compared 3
+with 2 and never opened the 81, so the read looked clean, and the send would
+have replaced the 81 on their relay.
+
+The spec names no check and no threshold. Each app guards differently, and a
+rule that fixed one would either miss a wipe another app catches or flag lists
+that are fine. It says only what holding owes: no send of a flagged list the
+user has not confirmed. Chad agreed to the exception on 2026-12-13. It has no
+vector, because the reference has no safety check to run it against
+([vector 35](../conformance/vectors.md)).
 
 ## `created_at`
 <a id="created-at"></a>

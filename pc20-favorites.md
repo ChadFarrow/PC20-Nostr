@@ -95,12 +95,21 @@ as much as a writer. (Vector 33)
 
 **When a read finds an older copy on a relay you read or publish to, send that
 relay the newest event you have, unchanged** — the same signed event: no new
-`created_at`, no new signature, no signer prompt. It cannot lose an entry,
-because a relay replaces a copy only with a newer one. It is not a publish
+`created_at`, no new signature, no signer prompt. It cannot lose an entry of
+the newest list, because a relay replaces a copy only with a newer one; the
+older copy is what it replaces. It is not a publish
 under [rule 5](#5-publish-only-when-the-bytes-change), because nothing is
 signed. A writer does this; a reader may, since it needs no key. It asks for
 no read beyond the one you made. (Vector 35)
 ([why](notes/pc20-favorites-rationale.md#resend-newest))
+
+**One exception: you may hold the send while your own safety check doubts the
+newest list** — it flags the list (a sharp shrink, say), cannot check it, or
+never compared it with that relay's copy. That older copy may be the only way
+back to a list wiped by mistake. Hold it until the user confirms the newest
+list or a later read clears the check; never send a list your check flagged
+and the user has not confirmed. The check and its thresholds are yours.
+([why](notes/pc20-favorites-rationale.md#resend-hold))
 
 ### `created_at`
 
