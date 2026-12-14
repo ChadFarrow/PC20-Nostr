@@ -368,6 +368,24 @@ BMB's experiment PR #815 measured the relay side on strfry: `#i` for an episode
 finds item-first tags and misses feed-first ones, and `#i` for a show no longer
 returns saved episodes.
 
+### The hint slot stays empty
+<a id="no-url"></a>
+
+The item-first form frees NIP-73's URL hint, and writers still leave it `""`
+(Chad, 2026-12-14: "let's keep the URL out of the favorites and just use the
+GUIDs"). Three reasons:
+
+- **A URL goes stale when a host moves.** The guid is what outlives the move,
+  so a stored URL is most likely wrong exactly when a reader needs it.
+- **It makes the list much bigger.** With a URL on every entry, a private list
+  fits about 381 entries under the ~128 KB relay cap; Chad's list has 461.
+- **Today's readers do not read a show tag that has one.** A `podcast:guid:`
+  entry with anything at position 2 is unreadable to them (vector 4), so a
+  feed entry stays two elements.
+
+Apps look each guid up with a Podcast Index API key instead. A hint that
+another writer did put there is still carried byte for byte, like any tag.
+
 ## Band order
 <a id="band-order"></a>
 

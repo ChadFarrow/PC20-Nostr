@@ -121,7 +121,7 @@ there, the user chose it.
 |---|---|
 | `["i","podcast:guid:F"]` | feed favorite — a podcast or an album |
 | `["i","podcast:guid:F","podcast:item:guid:X"]` | item `X` of feed `F` — an episode or a track; **feed-first**, the form writers write |
-| `["i","podcast:item:guid:X",H,"podcast:guid:F"]` | the same item, **item-first**; `H` is a NIP-73 URL hint or `""`. Read it, do not write it yet |
+| `["i","podcast:item:guid:X",H,"podcast:guid:F"]` | the same item, **item-first**; `H` is `""`, or a URL hint another writer put there. Read it, do not write it yet |
 | `["i","podcast:publisher:guid:P"]` | artist; belongs to no feed |
 | `["i","podcast:item:guid:X"]` | **legacy** item, exactly two elements; feed from the entry above |
 
@@ -175,8 +175,12 @@ hint — with the feed the item needs named after it.
 - **A writer keeps writing feed-first.** No writer originates item-first until
   a later version of this document says so: a writer that does not read it yet
   files it under the album above. Readers first, in every app; writers after.
-- **A writer that reads one carries it byte for byte**, position 2 included,
-  and never converts it to feed-first. Holding that pair already, it does not
+- **Position 2 is `""` when you write it.** Put no URL there; an app looks
+  each guid up with a Podcast Index API key ([below](#looking-an-entry-up)).
+  ([why](notes/pc20-favorites-rationale.md#no-url))
+- **A writer that reads one carries it byte for byte**, position 2 included —
+  a URL hint another writer put there too — and never converts it to
+  feed-first. Holding that pair already, it does not
   add a feed-first copy beside it. (Vectors 26, 27)
 - It names its own feed, so it neither opens nor closes a legacy run, and it
   sits in [band 3](#bands) with the other items of `F`.
@@ -224,7 +228,8 @@ Keep same-medium entries contiguous. A medium must not open a second run.
 ## Looking an entry up
 
 [Podcast Index](https://podcastindex-org.github.io/docs-api/) answers each
-entry with one call:
+entry with one call. This is a Podcasting 2.0 format, so an app that renders
+entries needs a Podcast Index API key: the list carries guids, not URLs.
 
 | entry | call |
 |---|---|
@@ -518,10 +523,11 @@ rationale](notes/pc20-favorites-rationale.md#what-this-format-does-not-do).
 - **One event holds everything**, so a large list risks relay size caps (~128
   KB on nos.lol), reached at ~90 KB of entries once encrypted. Item favorites
   fill it an order of magnitude faster than feed favorites.
-- **No fallback URL in the form writers write.** In the feed-first form
-  position 2 holds the item, so an entry is guids and nothing else. An
+- **No URL in any form writers write.** A feed entry is exactly
+  `["i","podcast:guid:F"]`, the feed-first form spends position 2 on the item,
+  and the item-first hint is `""`. An entry is guids and nothing else. An
   unresolvable entry is still somebody's favorite: carry it and render what
-  you can.
+  you can. ([why](notes/pc20-favorites-rationale.md#no-url))
 - **A generic NIP-73 consumer shows the wrong thing for a feed-first item
   favorite** — it resolves position 1, which is the feed.
 - **No per-item relay filter on the feed-first form.** Relays index `i` at
