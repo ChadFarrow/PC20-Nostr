@@ -1,7 +1,7 @@
 /**
  * AUTHORED. This file has never served traffic.
  *
- * It exists so `../vectors.test.mjs` has something to run against — 34
+ * It exists so `../vectors.test.mjs` has something to run against — 35
  * assertions nobody has watched go green are prose in a new costume. It is a
  * worked example of the rules in `../../pc20-favorites.md`, not a
  * recommendation and not an extraction. If you want code a real site runs,
@@ -401,6 +401,26 @@ export function newest(events) {
     }
   }
   return best;
+}
+
+/**
+ * Which relays to send the list back to, and what to send them.
+ *
+ * `copies` is one row per relay the read reached that returned a copy:
+ * `{ relay, event }`. The event to send is the newest of them, exactly as
+ * read — the same signed event, so no new `created_at`, no new signature and
+ * no signer prompt. It goes to every relay whose copy is not that event, which
+ * is the same test as `newest`: an older `created_at`, or the same one with a
+ * higher `id`. A relay replaces a copy only with a newer one, so the send
+ * cannot lose an entry. A relay holding no copy is not in `copies`, and this
+ * says nothing about it. The event, "Which copy is the list".
+ */
+export function resend(copies) {
+  const rows = (copies ?? []).filter((c) => c && c.event);
+  const event = newest(rows.map((c) => c.event));
+  if (!event) return { event: null, relays: [] };
+  const relays = rows.filter((c) => c.event.id !== event.id).map((c) => c.relay);
+  return { event, relays: [...new Set(relays)] };
 }
 
 /**

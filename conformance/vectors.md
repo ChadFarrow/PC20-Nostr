@@ -1,4 +1,4 @@
-# The 34 test vectors
+# The 35 test vectors
 
 Behaviors a conforming implementation must pin, stated so they can be written
 against any test runner. They are executable in
@@ -397,4 +397,14 @@ chose. And a list with a `musicl` run takes a new `musicL` entry into that
 run: one `medium` tag, carried as read. A case-sensitive feed key makes one
 feed two favorites; a case-blind item key folds two favorites into one; a
 case-sensitive `medium` opens a second run, as two spellings already do live.
+
+**35. An older copy on a relay gets the newest event, unchanged.** Read three
+relays: one holds an older copy, one the newest, one a copy with the same
+`created_at` and a higher `id`. `resend` returns the newest event exactly as
+read — the same `id`, `created_at`, `sig`, tags and `content` — and the two
+relays not holding it, in either arrival order. When every relay holds the
+newest, or no relay holds a copy, nothing is sent. Re-stamp or rebuild the
+event and it must be signed again, which the rule exists to avoid; send it to
+a relay that is current and the send is noise; miss the tie and a relay keeps
+a copy no reader takes for the list.
 

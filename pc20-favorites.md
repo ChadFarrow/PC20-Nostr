@@ -21,7 +21,7 @@ This document is rules. The reasons, the measurements and the history are in
 own with a `(why)`. Every **MUST** here is a claim about bytes, so another app
 can check it. The few **SHOULD**s are about what the user sees — no other app
 can observe those, and they still decide whether somebody trusts their own
-library. The 34 test vectors are stated in
+library. The 35 test vectors are stated in
 [conformance/vectors.md](conformance/vectors.md) and are code you can run
 against your own merge:
 
@@ -92,6 +92,15 @@ list is the newest copy you received: the highest `created_at`, and on a tie
 the lowest `id`** — NIP-01's rule for a replaceable event. This binds a reader
 as much as a writer. (Vector 33)
 ([why](notes/pc20-favorites-rationale.md#newest-copy))
+
+**When a read finds an older copy on a relay you read or publish to, send that
+relay the newest event you have, unchanged** — the same signed event: no new
+`created_at`, no new signature, no signer prompt. It cannot lose an entry,
+because a relay replaces a copy only with a newer one. It is not a publish
+under [rule 5](#5-publish-only-when-the-bytes-change), because nothing is
+signed. A writer does this; a reader may, since it needs no key. It asks for
+no read beyond the one you made. (Vector 35)
+([why](notes/pc20-favorites-rationale.md#resend-newest))
 
 ### `created_at`
 

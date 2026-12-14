@@ -124,6 +124,31 @@ and a client pick the same copy.
 A reader that never writes owes the rule too: without it, which list it shows
 depends on which relay answered first.
 
+## Sending the newest copy back
+<a id="resend-newest"></a>
+
+A writer that publishes to every write relay still leaves an old copy on a
+relay that was down at that moment, and the copy stays there until the next
+publish reaches it. An app that reads only that relay reads the old list. On
+2026-12-13 the purplepag.es copy from 2026-09-23 was such a copy: it lacked 43
+entries of the newest.
+
+Sending the newest event back is the cheapest repair. It is the event that is
+already signed, so it needs no key, no new `created_at` and no prompt, and it
+works from any read. It cannot destroy anything: by NIP-01 a relay keeps the
+newer of two copies, so the worst case is a relay that ignores it. It is not a
+publish, so rule 5 is not involved.
+
+**Its limit.** It makes old copies rarer; it does not make them impossible. It
+helps only after some read has seen both the old copy and a newer one. An app
+whose reads reach only relays with the old copy never sees a newer one, takes
+the old copy for the list, and writes on top of it. This rule cannot protect
+that app. A second guard was considered — do not write on top of a copy older
+than the newest this device has seen — and was not chosen (2026-12-13).
+
+A relay that answered with no copy at all is outside this rule. Whether it gets
+the event too is not decided.
+
 ## `created_at`
 <a id="created-at"></a>
 
