@@ -359,6 +359,10 @@ deletion on that app's screen.
 - **Refuse to publish a plaintext past 60,000 bytes.** A signer built to NIP-44
   v2 as first published rejects more, and the list then reads back as empty
   rather than as an error. (Vector 24)
+- **A warning, below that cap:** a private list of more than 40,960 bytes of
+  plaintext makes an event of more than 65,536 bytes, the default event size
+  limit of the strfry relay software. A relay with that limit refuses it.
+  ([why](notes/pc20-favorites-rationale.md#strfry-limit))
 - **When nothing is private, `content` is the empty string** — not the
   encryption of an empty array, and not of a `medium` run you emptied. Prune a
   run you emptied, on either side. (Vector 30)

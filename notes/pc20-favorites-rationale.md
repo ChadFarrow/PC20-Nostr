@@ -661,6 +661,17 @@ app's screen.
   the older text rejects a payload across that line. A private list that grows
   past 64 KB may be unreadable in an app whose `nip44` is a year old — and
   unreadable is indistinguishable from empty.
+- **A relay may refuse a private list well under that.** <a id="strfry-limit"></a>
+  NIP-44 v2 pads a plaintext of 32,769 to 65,536 bytes in steps of 8,192, so
+  the first size past 40,960 pads to 49,152. With the version byte, the
+  nonce, the 2-byte length prefix and the MAC that is 49,219 bytes, and
+  base64 makes `content` 65,628 characters — already past strfry's default
+  `maxEventSize = 65536` (`strfry.conf`, hoytech/strfry `master`) before the
+  rest of the event is counted. A plaintext of exactly 40,960 pads to itself
+  and gives 54,704 characters, which fits. Computed from `nips/44.md` and
+  `strfry.conf`, not tested by publishing. Measured: one real list of 461
+  entries is 39,929 bytes of plaintext, about 11 entries under the step.
+  The 60,000-byte cap stays; this is a warning, not a second cap.
 
 ### The `?` in the plaintext
 
