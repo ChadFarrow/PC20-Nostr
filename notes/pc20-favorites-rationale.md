@@ -378,7 +378,7 @@ GUIDs"). Three reasons:
 - **A URL goes stale when a host moves.** The guid is what outlives the move,
   so a stored URL is most likely wrong exactly when a reader needs it.
 - **It makes the list much bigger.** With a URL on every entry, a private list
-  fits about 381 entries under the ~128 KB relay cap; Chad's list has 461.
+  holds about 381 entries; Chad's list has 461.
 - **Today's readers do not read a show tag that has one.** A `podcast:guid:`
   entry with anything at position 2 is unreadable to them (vector 4), so a
   feed entry stays two elements.

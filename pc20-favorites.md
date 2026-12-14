@@ -175,8 +175,9 @@ hint — with the feed the item needs named after it.
 - **A writer keeps writing feed-first.** No writer originates item-first until
   a later version of this document says so: a writer that does not read it yet
   files it under the album above. Readers first, in every app; writers after.
-- **Position 2 is `""` when you write it.** Put no URL there; an app looks
-  each guid up with a Podcast Index API key ([below](#looking-an-entry-up)).
+- **When a later version turns writing on, position 2 is `""`.** Put no URL
+  there; an app looks each guid up with a Podcast Index API key
+  ([below](#looking-an-entry-up)).
   ([why](notes/pc20-favorites-rationale.md#no-url))
 - **A writer that reads one carries it byte for byte**, position 2 included —
   a URL hint another writer put there too — and never converts it to
