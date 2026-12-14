@@ -14,9 +14,11 @@
 /** A kind:10333 event, or the parts of one this format cares about. */
 export interface FavoritesEvent {
   kind?: 10333;
-  /** Present on an event read off a relay. Vector 33 reads them. */
+  /** Present on an event read off a relay. Vectors 33 and 35 read them. */
   id?: string;
   created_at?: number;
+  /** Present on an event read off a relay. Vector 35 checks it comes back unchanged. */
+  sig?: string;
   tags: string[][];
   /**
    * The encrypted entries, or ''. NEVER a literal on a republish — see rule 4.

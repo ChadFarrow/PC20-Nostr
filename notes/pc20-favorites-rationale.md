@@ -130,8 +130,10 @@ depends on which relay answered first.
 A writer that publishes to every write relay still leaves an old copy on a
 relay that was down at that moment, and the copy stays there until the next
 publish reaches it. An app that reads only that relay reads the old list. On
-2026-12-13 the purplepag.es copy from 2026-09-23 was such a copy: it lacked 43
-entries of the newest.
+2026-12-13 one account's purplepag.es copy dated from 2026-09-23 and lacked 43
+entries of the newest ([above](#newest-copy)). Why it was never replaced is not
+recorded, and the rule reaches such a copy only when that relay is one the app
+reads or publishes to.
 
 Sending the newest event back is the cheapest repair. It is the event that is
 already signed, so it needs no key, no new `created_at` and no prompt, and it
