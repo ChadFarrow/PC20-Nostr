@@ -36,12 +36,17 @@ replaceable event, so there is exactly one per pubkey.
 
 This is a dedicated kind rather than NIP-78 app-data, chosen to avoid ambiguity
 with generic app-data or bookmark-list consumers that might render or interpret
-kind 30078 differently. As of this writing, kind `10333` is unclaimed in the
-[Nostr kind
-registry](https://github.com/nostr-protocol/nips/blob/master/README.md), but it
-is self-assigned, not registered via any NIP — confirm there is still no
-collision before depending on it in production, and treat the spec as the
-canonical claim on it.
+kind 30078 differently. Kind `10333` is in no NIP: the
+[NIPs kind table](https://github.com/nostr-protocol/nips/blob/master/README.md)
+does not list it, and neither does
+[registry-of-kinds](https://github.com/nostr-protocol/registry-of-kinds). It is
+self-assigned, not registered, and **unregistered is not unused**. The
+[2026-11-29 review](pc20-favorites-review-2026-11-29.md#4-kind-10333-is-unregistered-but-other-software-uses-the-number)
+found other software on the number: ClawVine uses it as a heartbeat, and four
+pubkeys published non-favorites events on it in February and March 2026,
+before the first commit of this spec. Confirm there is still no collision
+before depending on it in production. Registering it, and a guard against
+publishing over a foreign `10333`, are open.
 
 ### Why not NIP-51 kind 10054
 
@@ -85,6 +90,119 @@ Self-assignment is not free, and the cost is worth naming: a kind collision is
 worse than a `d`-tag collision, because relay filters are kind-scoped, so a
 later NIP landing on 10333 would put two unrelated event types into every query
 either app makes.
+
+## Relays
+<a id="relays"></a>
+
+Every writer that publishes to the user's write relays puts the newest copy
+where every reader looks, which is what NIP-65 is for. Both shipped writers
+already did this when the rule was written (2026-12-13): Boost Me Bitch and
+OnlyBoosts both use the user's write relays, so the rule cost neither of them
+anything.
+
+The rule deliberately does not require the read set to equal the publish set.
+OnlyBoosts publishes to relays it does not wait on when it reads (damus,
+snort), because they are slow to answer and still worth a copy. Requiring the
+two sets to match would make it either drop those copies or read slower.
+
+## Which copy is the list
+<a id="newest-copy"></a>
+
+A replaceable event has one live copy per relay, and relays disagree. On
+2026-12-13 one account's relays held three versions of its list: the newest
+(2026-12-12T21:06Z, 461 entries), one on nostr.wine from 2026-12-12T03:25Z
+(460), and one from 2026-09-23 on purplepag.es (449, missing 43 of the newest and holding 31 it
+does not). relay.ditto.pub returned twenty versions of another account's list
+for a single REQ. On 2026-09-08 a favorite failed to reach Boost Me Bitch from
+OnlyBoosts because primal held an old copy.
+
+A writer that merges into a stale copy drops every entry added since — not by
+the removal row, but because they were never in the read — and its publish
+then wins, because it is the newest. The tie-break is NIP-01's own, so a relay
+and a client pick the same copy.
+
+A reader that never writes owes the rule too: without it, which list it shows
+depends on which relay answered first.
+
+## Sending the newest copy back
+<a id="resend-newest"></a>
+
+A writer that publishes to every write relay still leaves an old copy on a
+relay that was down at that moment, and the copy stays there until the next
+publish reaches it. An app that reads only that relay reads the old list. On
+2026-12-13 one account's purplepag.es copy dated from 2026-09-23 and lacked 43
+entries of the newest ([above](#newest-copy)). Why it was never replaced is not
+recorded, and the rule reaches such a copy only when that relay is one the app
+reads or publishes to.
+
+Sending the newest event back is the cheapest repair. It is the event that is
+already signed, so it needs no key, no new `created_at` and no prompt, and it
+works from any read. It cannot lose an entry of the newest list: by NIP-01 a
+relay keeps the newer of two copies, so the worst case is a relay that ignores
+it. What it does destroy is the older copy, which is why it has an exception
+([below](#resend-hold)). It is not a publish, so rule 5 is not involved.
+
+**Its limit.** It makes old copies rarer; it does not make them impossible. It
+helps only after some read has seen both the old copy and a newer one. An app
+whose reads reach only relays with the old copy never sees a newer one, takes
+the old copy for the list, and writes on top of it. This rule cannot protect
+that app. A second guard was considered — do not write on top of a copy older
+than the newest this device has seen — and was not chosen (2026-12-13).
+
+A relay that answered with no copy at all is outside this rule. Whether it gets
+the event too is not decided.
+
+## Holding the send back
+<a id="resend-hold"></a>
+
+The newest list is not always the one the user wants. When it was wiped by
+mistake, the older copy on a stale relay is the only way back, and sending the
+newest event there deletes it. OnlyBoosts guards its list with its own checks
+and holds the send while they doubt it: the list shrank sharply, it cannot be
+checked, or the relay's copy is one the check never compared. It sends once the
+member presses Keep (ReedBTC/onlyboosts#5, read at `dd03ecbb`). The case that
+made the last of the three necessary: a fresh browser read three private
+versions, 81 entries, then a wipe to 2, then 3. The shrink check compared 3
+with 2 and never opened the 81, so the read looked clean, and the send would
+have replaced the 81 on their relay.
+
+The spec names no check and no threshold. Each app guards differently, and a
+rule that fixed one would either miss a wipe another app catches or flag lists
+that are fine. It says only what holding owes: no send of a flagged list the
+user has not confirmed. Chad agreed to the exception on 2026-12-13. It has no
+vector, because the reference has no safety check to run it against
+([vector 35](../conformance/vectors.md)).
+
+## `created_at`
+<a id="created-at"></a>
+
+NIP-01 keeps the newer of two copies. A device whose clock runs behind signs an
+event older than the one on the relay, the relay keeps the old one, and if it
+still answers `OK` the writer records its baseline. On the next read the entry
+is missing, the baseline names it, and the merge does not add it again: the
+favorite is lost. `max(now, read.created_at + 1)` makes every publish newer
+than the copy it was merged into, whatever the clock says. Both writers did
+this before the rule was written (Boost Me Bitch #818; OnlyBoosts' served
+code), and the 2026-11-29 review is where it was asked for (its finding 1).
+
+## Letter case
+<a id="letter-case"></a>
+
+A `<podcast:guid>` is a UUIDv5, and a UUID is the same UUID in either case:
+RFC 4122 §3 outputs its hex digits in lower case and reads them in either, and
+RFC 9562 §4 allows upper, lower or mixed case in the text form. Every feed guid the
+2026-11-29 review found on relays was lower case, so writing lower case costs
+nothing, and comparing without case means two spellings of one feed cannot
+become two favorites. An item guid has no such rule: it is whatever the feed
+put in `<guid>`, often a permalink, where `/EP/1` and `/ep/1` can be different
+pages. So it is copied and compared byte for byte.
+
+`medium` has the same problem with live data behind it: one account's list
+holds both `musicL` and `musicl` runs. The choice was between comparing without
+case and requiring the namespace's spelling. Requiring the spelling cannot fix
+the tags already on relays — a writer carries another writer's `medium` tag as
+it read it — so the runs would stay split for good. Comparing without case
+joins them now, and costs one `toLowerCase`.
 
 ## An entry names its own feed
 <a id="entry-names-its-feed"></a>
@@ -235,9 +353,60 @@ wrote that album's guid over the writer's tag — the wrong feed, which is worse
 than none. onlyboosts vendors the reference, so it did the same; Boost Me Bitch
 carried the tag. No such tag was on the relays the review queried, so nothing
 was damaged. A longer tag is now carried whole and leaves a legacy run open, as
-any tag a writer cannot read does (vector 4). Whether a writer should read the
-second shape as an item of `F` is the review's finding 2, and a separate
-decision.
+any tag a writer cannot read does (vector 4). The second shape is now read as
+an item of `F` — see [the item-first form](#item-first).
+
+## The item-first form
+<a id="item-first"></a>
+
+The feed-first tag puts the item's identifier where NIP-73 puts its optional
+URL hint. So a generic NIP-73 reader sees a favorite of the show, with the
+"URL" `podcast:item:guid:X`; `#i` for an episode finds none of these
+favorites, though NIP-73 exists so that clients can find every event about an
+identifier; and a NIP-22 comment or NIP-25 reaction on the same episode cannot
+be found with the same filter. The 2026-11-29 review (its finding 2) proposed
+`["i","podcast:item:guid:X","","podcast:guid:F"]`, and the 2026-12-13
+walk-through put it first in the rollout as a form to read.
+
+It keeps what the feed-first form was for. The tag still names its own feed, so
+sorting and bands stay safe. The prefix at position 1 tells a feed from an
+item, which answers the objection [below](#what-this-format-does-not-do) to
+putting the item first. It costs 3 bytes an item entry (the `""`), about 1.7%
+on the largest list measured. What it gives up: `#i` for a feed no longer
+returns the items saved from it.
+
+**Readers first, writers after**, the order the [feed-guid
+migration](#legacy-items) and [private lists](#private-list-sequencing) both
+needed. Until vector 32, the reference and OnlyBoosts filed this tag under the
+album above it and wrote that album's guid over it. A writer that sends the new
+form before every app reads it has its entries rewritten with the wrong feed
+by the first app that has not caught up. So this version makes reading it
+mandatory and forbids originating it, and a later version turns writing on.
+Boost Me Bitch already read it as an item of `F` (#818); a feed-first writer
+carries it byte for byte and never converts it back, so a list in which one app
+has started writing item-first does not oscillate between the forms.
+
+BMB's experiment PR #815 measured the relay side on strfry: `#i` for an episode
+finds item-first tags and misses feed-first ones, and `#i` for a show no longer
+returns saved episodes.
+
+### The hint slot stays empty
+<a id="no-url"></a>
+
+The item-first form frees NIP-73's URL hint, and writers still leave it `""`
+(Chad, 2026-12-14: "let's keep the URL out of the favorites and just use the
+GUIDs"). Three reasons:
+
+- **A URL goes stale when a host moves.** The guid is what outlives the move,
+  so a stored URL is most likely wrong exactly when a reader needs it.
+- **It makes the list much bigger.** With a URL on every entry, a private list
+  holds about 381 entries; Chad's list has 461.
+- **Today's readers do not read a show tag that has one.** A `podcast:guid:`
+  entry with anything at position 2 is unreadable to them (vector 4), so a
+  feed entry stays two elements.
+
+Apps look each guid up with a Podcast Index API key instead. A hint that
+another writer did put there is still carried byte for byte, like any tag.
 
 ## Band order
 <a id="band-order"></a>
@@ -514,6 +683,17 @@ app's screen.
   the older text rejects a payload across that line. A private list that grows
   past 64 KB may be unreadable in an app whose `nip44` is a year old — and
   unreadable is indistinguishable from empty.
+- **A relay may refuse a private list well under that.** <a id="strfry-limit"></a>
+  NIP-44 v2 pads a plaintext of 32,769 to 65,536 bytes in steps of 8,192, so
+  the first size past 40,960 pads to 49,152. With the version byte, the
+  nonce, the 2-byte length prefix and the MAC that is 49,219 bytes, and
+  base64 makes `content` 65,628 characters — already past strfry's default
+  `maxEventSize = 65536` (`strfry.conf`, hoytech/strfry `master`) before the
+  rest of the event is counted. A plaintext of exactly 40,960 pads to itself
+  and gives 54,704 characters, which fits. Computed from `nips/44.md` and
+  `strfry.conf`, not tested by publishing. Measured: one real list of 461
+  entries is 39,929 bytes of plaintext, about 11 entries under the step.
+  The 60,000-byte cap stays; this is a warning, not a second cap.
 
 ### The `?` in the plaintext
 

@@ -1,7 +1,7 @@
 /**
  * AUTHORED. This file has never served traffic.
  *
- * It exists so `../vectors.test.mjs` has something to run against — 32
+ * It exists so `../vectors.test.mjs` has something to run against — 35
  * assertions nobody has watched go green are prose in a new costume. It is a
  * worked example of the rules in `../../pc20-favorites.md`, not a
  * recommendation and not an extraction. If you want code a real site runs,
@@ -51,6 +51,37 @@ export const feedGuidOf = (identifier) =>
 export const feedIdOf = (guid) => FEED_PREFIX + guid;
 
 /**
+ * An identifier in the letter case it is compared in.
+ *
+ * A feed guid and a publisher guid are UUIDs, and a UUID is the same UUID in
+ * either case (RFC 4122 §3, RFC 9562 §4), so two writers that spell one differently still
+ * mean one favorite. An item guid is whatever string the feed chose — often a
+ * permalink, where case can matter — so it is compared byte for byte.
+ *
+ * This is for COMPARING, and for the tags this writer originates. A tag read
+ * off the wire is carried as it arrived (rule 4), whatever its case.
+ */
+const GUID_KINDS = ['podcast:guid', 'podcast:publisher:guid'];
+export function normalId(identifier) {
+  const k = kindOf(identifier);
+  if (!GUID_KINDS.includes(k)) return identifier;
+  return k + ':' + identifier.slice(k.length + 1).toLowerCase();
+}
+
+/** A baseline claim in the case its key compares in: an item claim is the
+ *  pair `itemClaim` builds, anything else an identifier. */
+const normalClaim = (claim) => {
+  if (typeof claim !== 'string') return claim;
+  const at = claim.lastIndexOf(' @ ');
+  return at === -1 ? normalId(claim) : itemClaim(claim.slice(0, at), claim.slice(at + 3));
+};
+
+/** Two `medium` values name the same run when they match without letter case:
+ *  `musicL` and `musicl` are both on relays today. Null matches only null. */
+const sameMedium = (a, b) =>
+  a === null || b === null ? a === b : String(a).toLowerCase() === String(b).toLowerCase();
+
+/**
  * The item identifier at position 2, or null when the tag carries none.
  *
  * Its PRESENCE is the whole distinction between a feed favorite and an item
@@ -83,14 +114,17 @@ export function itemIdOf(tag) {
  * item's position 2 tells them apart — so an entry key that reads position 1
  * alone folds a feed favorite together with every item favorite under it.
  *
- * Relay `#i` filters match position 1 alone, which is now the feed guid for
- * both. A `#i` for a feed therefore returns the feed favorite and every item
- * favorite from it, and a per-item `#i` on this kind is not available. See
+ * Relay `#i` filters match position 1 alone, which is the feed guid for
+ * both in the feed-first form. A `#i` for a feed therefore returns the feed
+ * favorite and every feed-first item favorite from it. An item-first entry is
+ * indexed under its item, and has the same key as its feed-first twin. See
  * "What this format does not do".
+ *
+ * Feed and publisher guids compare without letter case (`normalId`).
  */
 export const keyOf = (entry) =>
   entry.feed === null || entry.feed === undefined
-    ? entry.id
+    ? normalId(entry.id)
     : itemClaim(entry.id, entry.feed);
 
 /**
@@ -102,7 +136,8 @@ export const keyOf = (entry) =>
  * on the wire carries it — but an adapter must export this so the vectors can
  * hand it a baseline in the shape it writes one.
  */
-export const itemClaim = (itemId, feedGuid) => itemId + ' @ ' + feedGuid;
+export const itemClaim = (itemId, feedGuid) =>
+  itemId + ' @ ' + (typeof feedGuid === 'string' ? feedGuid.toLowerCase() : feedGuid);
 
 /**
  * The known-kinds table. Data Structure, "Derive the kind from a known-kinds
@@ -133,7 +168,8 @@ const isFeedKind = (k) => k === 'podcast:guid';
  * The kind an ENTRY declares, which is not always the kind of its identifier.
  *
  * `podcast:guid:<feedGuid>` with an item guid beside it IS an item entry, so
- * it declares `podcast:item:guid`. Reading the prefix alone would drop that
+ * it declares `podcast:item:guid`. The item-first form needs no special case:
+ * its position 1 is the item, though its LAST identifier is the feed. Reading the prefix alone would drop that
  * kind off every list whose item favorites are all written the current way,
  * and `#k` discovery would stop finding item favorites entirely.
  *
@@ -179,6 +215,9 @@ const isStandaloneKind = (k) => k === 'podcast:publisher:guid';
  *     position 2, the order `<podcast:remoteItem>` uses. It does not depend on
  *     the entry above it, so sorting or rebuilding the array cannot move it to
  *     another feed.
+ *   - A `podcast:item:guid:` `i` with a `podcast:guid:` at POSITION 3 is the
+ *     ITEM-FIRST form of an item favorite: the item, its NIP-73 URL hint (or
+ *     ''), the feed. Read, never originated here, carried byte for byte.
  *   - A `podcast:guid:` `i` with something UNREADABLE at position 2 is
  *     neither. It is carried whole rather than read as a feed favorite, or a
  *     newer writer's entry silently becomes a followed show.
@@ -263,6 +302,30 @@ export function parseTags(tags) {
       // An artist. Always a favorite: nothing else puts one on the list, and
       // it belongs to no feed.
       entries.push({ id: value, kind, medium, index, feed: null, favorited: true });
+    } else if (
+      tag.length >= 4 &&
+      typeof tag[2] === 'string' &&
+      isFeedKind(kindOf(tag[3]))
+    ) {
+      // ITEM-FIRST: `['i', 'podcast:item:guid:X', <URL hint or ''>,
+      // 'podcast:guid:F']`. NIP-73's own layout — the identifier, then its
+      // optional URL hint — with the feed the item needs named after it.
+      // Every reader reads it as item X of feed F: the same entry, and the
+      // same pair key, as the feed-first form. Like that form it names its
+      // own feed, so it neither opens nor closes a legacy run.
+      //
+      // READ ONLY. This writer never originates the form (`itemTag` below
+      // writes feed-first), and `mergeHalf` pushes it whole, so a list that
+      // holds one keeps it byte for byte and never has it converted back.
+      entries.push({
+        id: value,
+        kind,
+        medium,
+        index,
+        feed: feedGuidOf(tag[3]),
+        legacy: false,
+        itemFirst: true,
+      });
     } else if (tag.length !== 2) {
       // An item identifier at position 1 with ANYTHING after it is not
       // legacy. NIP-73 puts an optional URL hint at position 2, so
@@ -309,6 +372,69 @@ export function parse(event) {
     private: decodePrivate(content),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Which copy, and when
+// ---------------------------------------------------------------------------
+
+/**
+ * The copy of the list to read, out of every copy the relays returned.
+ *
+ * NIP-01's rule for a replaceable event: the highest `created_at` wins, and on
+ * a tie the lowest `id` in lexical order. Relays hold stale copies — one
+ * account had three versions across its relays, and one relay returned twenty
+ * for a single REQ — so the first copy to arrive is not the list. Reading a
+ * stale one and merging into it drops every entry added since. A reader that
+ * never publishes owes this too: it is the difference between showing the
+ * list and showing an old one. The event, "Which copy is the list".
+ */
+export function newest(events) {
+  let best = null;
+  for (const e of events ?? []) {
+    if (!e) continue;
+    if (
+      best === null ||
+      e.created_at > best.created_at ||
+      (e.created_at === best.created_at && e.id < best.id)
+    ) {
+      best = e;
+    }
+  }
+  return best;
+}
+
+/**
+ * Which relays to send the list back to, and what to send them.
+ *
+ * `copies` is one row per relay the read reached that returned a copy:
+ * `{ relay, event }`. The event to send is the newest of them, exactly as
+ * read — the same signed event, so no new `created_at`, no new signature and
+ * no signer prompt. It goes to every relay whose copy is not that event, which
+ * is the same test as `newest`: an older `created_at`, or the same one with a
+ * higher `id`. A relay replaces a copy only with a newer one, so the send
+ * cannot lose an entry. A relay holding no copy is not in `copies`, and this
+ * says nothing about it. The event, "Which copy is the list".
+ */
+export function resend(copies) {
+  const rows = (copies ?? []).filter((c) => c && c.event);
+  const event = newest(rows.map((c) => c.event));
+  if (!event) return { event: null, relays: [] };
+  const relays = rows.filter((c) => c.event.id !== event.id).map((c) => c.relay);
+  return { event, relays: [...new Set(relays)] };
+}
+
+/**
+ * The `created_at` of the event this writer publishes, given the copy it read.
+ *
+ * Later than the read, always. A device whose clock runs behind signs an
+ * event OLDER than the one on the relay; by NIP-01 the relay keeps the newer
+ * one, and if it still answers OK the writer records a baseline for a list
+ * that never landed — the entry is then "already asserted" and never sent
+ * again. `now` is passed in, in seconds, so this stays a pure function. With
+ * no read there is nothing to be later than. The event, "`created_at`".
+ */
+export const nextCreatedAt = (read, now) =>
+  Math.max(now, (read?.created_at ?? -1) + 1);
 
 // ---------------------------------------------------------------------------
 // The private list
@@ -440,12 +566,12 @@ const keysOf = (localGroups) => {
   for (const g of localGroups ?? []) {
     const kind = kindOf(g.id);
     if (isStandaloneKind(kind)) {
-      out.add(g.id);
+      out.add(normalId(g.id));
       continue;
     }
-    if ((g.favorited ?? false) === true) out.add(g.id);
+    if ((g.favorited ?? false) === true) out.add(normalId(g.id));
     const feed = feedGuidOf(g.id);
-    for (const item of g.items ?? []) out.add(item + ' @ ' + feed);
+    for (const item of g.items ?? []) out.add(itemClaim(item, feed));
   }
   return out;
 };
@@ -583,17 +709,36 @@ function mergeHalf(readTags, localGroups, baselineIds, { append = true } = {}) {
   // contiguity rather than about correctness.
   const onList = new Set(parsed.entries.map((e) => e.key));
 
-  /** Insert tags at the end of `medium`'s run, opening one if there is none. */
+  /**
+   * Insert tags at the end of `medium`'s run, opening one if there is none.
+   *
+   * Runs match without letter case, so a new `musicL` entry joins a `musicl`
+   * run rather than opening a second one; the `medium` tag that is there is
+   * carried as read.
+   *
+   * An entry with NO medium belongs before the first `medium` tag — the only
+   * place a reader reads as unknown. With no headless run to join, it opens
+   * one there. Appended at the end instead, it lands under the last run and
+   * every reader gives it that run's medium.
+   */
   const appendInRun = (medium, tags) => {
     if (tags.length === 0) return;
     // Where each emitted tag's run starts, walking what we have emitted.
     let run = null;
     let lastOfRun = -1;
+    let firstMedium = -1;
     for (let i = 0; i < out.length; i++) {
-      if (out[i][0] === 'medium') run = out[i][1] ?? null;
-      if (run === medium) lastOfRun = i;
+      if (out[i][0] === 'medium') {
+        run = out[i][1] ?? null;
+        if (firstMedium === -1) firstMedium = i;
+      }
+      if (sameMedium(run, medium)) lastOfRun = i;
     }
     if (lastOfRun === -1) {
+      if (medium === null && firstMedium !== -1) {
+        out.splice(firstMedium, 0, ...tags);
+        return;
+      }
       if (medium !== null) out.push(['medium', medium]);
       out.push(...tags);
       emittedMedium = medium;
@@ -609,10 +754,13 @@ function mergeHalf(readTags, localGroups, baselineIds, { append = true } = {}) {
   for (const g of append ? (localGroups ?? []) : []) {
     const kind = kindOf(g.id);
     const standalone = isStandaloneKind(kind);
-    const feed = standalone ? null : feedGuidOf(g.id);
+    // What this writer ORIGINATES is written in lower case: a feed guid and a
+    // publisher guid are UUIDs. A tag read off the list keeps its own case.
+    const ownId = normalId(g.id);
+    const feed = standalone ? null : feedGuidOf(ownId);
 
     const wantsFeed = standalone || (g.favorited ?? false) === true;
-    const feedIsNew = wantsFeed && !onList.has(g.id) && !claimed.has(g.id);
+    const feedIsNew = wantsFeed && !onList.has(ownId) && !claimed.has(ownId);
     const newItems = standalone
       ? []
       : (g.items ?? []).filter((id) => {
@@ -623,7 +771,7 @@ function mergeHalf(readTags, localGroups, baselineIds, { append = true } = {}) {
     if (!feedIsNew && newItems.length === 0) continue;
 
     const fresh = [];
-    if (feedIsNew) fresh.push(['i', g.id]);
+    if (feedIsNew) fresh.push(['i', ownId]);
     for (const id of newItems) fresh.push(itemTag(id, feed));
     appendInRun(g.medium ?? null, fresh);
   }
@@ -813,9 +961,10 @@ export function plan({
   canReadPrivate = true,
   userChose = false,
 }) {
+  // Claims compare as keys do: feed and publisher guids without letter case.
   const base = {
-    public: [...(baseline?.public ?? [])],
-    private: [...(baseline?.private ?? [])],
+    public: (baseline?.public ?? []).map(normalClaim),
+    private: (baseline?.private ?? []).map(normalClaim),
   };
 
   // Rule 1. A read you don't trust is not an empty list. Publishing on one

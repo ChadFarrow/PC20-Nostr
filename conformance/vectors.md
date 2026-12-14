@@ -1,4 +1,4 @@
-# The 32 test vectors
+# The 35 test vectors
 
 Behaviors a conforming implementation must pin, stated so they can be written
 against any test runner. They are executable in
@@ -13,6 +13,9 @@ and the mutation matrix proving every one of these is killed by at least one
 defect. The rules they pin are in
 [`../pc20-favorites.md`](../pc20-favorites.md); the reasons are in
 [`../notes/pc20-favorites-rationale.md`](../notes/pc20-favorites-rationale.md).
+
+One rule has no vector: [which relays to use](../pc20-favorites.md#relays). It
+is about which sockets an app opens, and the suite opens none.
 
 
 **1. A foreign entry survives your republish.** Read a list containing a feed
@@ -47,7 +50,10 @@ turns a newer writer's entry into a followed show.
 **5. Placement.** An item entry names its own feed, so shuffling the tag array
 moves nothing: parse the same entries in two orders and each item keeps the
 same feed guid. `medium` is the exception and is still a running value, and an
-entry with no `medium` tag above it reads as unknown rather than `podcast`.
+entry with no `medium` tag above it reads as unknown rather than `podcast`. Pin
+the writer's half too: a new entry whose medium nobody declared, on a list that
+opens with a `medium` tag, goes before that tag and reads back as unknown.
+Appended to the end of the event, it takes the last run's medium.
 
 **6. An item entry declares a kind position 1 does not say, and a URL-shaped
 item guid does not corrupt it.** The kind is the kind of the entry's LAST
@@ -57,7 +63,9 @@ from a table rather than from splitting a string, so an item guid of
 `https://example.com/ep/42` yields `podcast:item:guid` and never
 `podcast:item:guid:https` — at position 2, and at position 1 in the legacy
 form. Pin both, from one list: a writer that reads position 1 alone passes the
-string half on its own.
+string half on its own. Then the item-first form,
+`["i","podcast:item:guid:X","","podcast:guid:F"]`: its LAST identifier is the
+feed, and it is still an item of kind `podcast:item:guid`.
 
 **7. Both `k` layouts parse identically, and neither provokes a republish.**
 One `k` per distinct kind and a `k` paired with every `i` describe the same
@@ -273,7 +281,9 @@ had to be stated with a marker, and a writer that left the marker off said
 "nobody knows" instead. Pin the other direction from the same fixture — drop
 the item, keep the feed — and pin the conflict: a feed favorite your baseline
 does not claim is another app's, and not holding it here does not beat it.
-Deleting it has the two of you rewriting the event at each other forever.
+Deleting it has the two of you rewriting the event at each other forever. Run
+both directions again with the item in the item-first form: it is the same
+pair, so the same rows apply, and the item that stays comes back byte for byte.
 
 **27. An entry is carried whole, and no writer invents a feed guid.** Rule 4
 inside an `i` tag, and the stakes rose with this revision. A writer that
@@ -285,6 +295,12 @@ a legacy `["i","podcast:item:guid:X"]` takes its feed from the entry above it,
 a writer republishes it as `["i","podcast:guid:F","podcast:item:guid:X"]` — the
 WHOLE tag, not just an appended element — and reading the result back changes
 nothing. A migration that is not idempotent republishes on every load forever.
+The item-first form is not a migration target: read a list of item-first items,
+one with a URL hint, hold one of them plus a new item, and publish. Each
+item-first tag comes back byte for byte, hint included; none is converted to
+feed-first; the held pair is not appended a second time; the new item is
+written feed-first, because no writer originates item-first yet; the held one
+is claimed as the pair; and reading the result back publishes nothing.
 
 **28. An artist entry is a favorite that belongs to no feed.** Read a list with
 a `podcast:publisher:guid` entry between an album entry and a track: the artist
@@ -352,6 +368,48 @@ NIP-73 URL hint at position 2, and one that names its own feed at position 3
 byte for byte, neither is rewritten as an item of the album above, and the
 baseline claims neither for that album. A reader that tells legacy by position
 1 alone files both under the album, and the migration of vector 27 then writes
-that wrong feed into somebody else's tag. How a writer reads the second tag
-beyond that is not pinned here.
+that wrong feed into somebody else's tag. Then pin the reader's half: the
+second tag is item-first, an item of the feed it names at position 3; the
+first names no feed and stays unreadable. An item-first tag names its own
+feed, so it neither opens nor closes a legacy run — a legacy item after one
+still takes the feed entry above both — and it is banded with the items of its
+feed, after the albums.
+
+**33. The newest copy is the list, and your publish is newer still.** Relays
+keep stale copies. Hand `newest` several copies in either order: it returns
+the highest `created_at`, and on a tie the lowest `id`, whichever arrived
+first. Merge into a stale copy and every entry added since is gone, on a list
+that then wins because it is the newest. Then the writer's half:
+`nextCreatedAt` is `max(now, read.created_at + 1)` — later than the read with a
+slow clock, and with an equal one, and now with a correct one or with nothing
+read. A clock that runs behind signs an event the relay discards, and a
+baseline recorded on its `OK` makes the loss permanent (vector 10).
+
+**34. Letter case: a feed guid and a medium compare without it, an item guid
+with it.** Read a list holding one feed in upper case while holding and
+claiming it in lower case: nothing publishes, because it is one favorite. The
+mirror: the list in lower case, a baseline claiming it in upper case, the
+device no longer holding it — the removal goes through. Add
+a new feed held in upper case: it is written in lower case, and the one you
+read keeps its case. Then two items of one feed whose guids differ only in
+case are two favorites, because an item guid is whatever string the feed
+chose. And a list with a `musicl` run takes a new `musicL` entry into that
+run: one `medium` tag, carried as read. A case-sensitive feed key makes one
+feed two favorites; a case-blind item key folds two favorites into one; a
+case-sensitive `medium` opens a second run, as two spellings already do live.
+
+**35. An older copy on a relay gets the newest event, unchanged.** Read three
+relays: one holds an older copy, one the newest, one a copy with the same
+`created_at` and a higher `id`. `resend` returns the newest event exactly as
+read — the same `id`, `created_at`, `sig`, tags and `content` — and the two
+relays not holding it, in either arrival order. When every relay holds the
+newest, or no relay holds a copy, nothing is sent. Re-stamp or rebuild the
+event and it must be signed again, which the rule exists to avoid; send it to
+a relay that is current and the send is noise; miss the tie and a relay keeps
+a copy no reader takes for the list.
+
+The exception — hold the send while your own safety check doubts the newest
+list — has no vector. The check is the app's and the spec names none, so the
+reference has nothing to run it against; the one case it could state, a flag
+in and nothing sent, is a pass-through no real defect fails.
 
