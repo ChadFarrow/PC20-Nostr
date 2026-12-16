@@ -79,11 +79,18 @@ block, or none.
 <a id="d-is-not-the-guid"></a>
 
 Chad chose the database row id for `d` (question 3), and the feed GUID goes in
-the `i` tag. The reason is a fact about Boost Me Bitch's feeds: the feed GUID is
-a UUIDv5 of the feed URL, and no row stores it, so a new URL gives a new GUID.
-With `d` = the GUID, a feed that moved would get a second address, and the old
-address would keep a live pointer to a dead URL. With `d` = the row id, a move is
-a new version at the same address.
+the `i` tag. A playlist that lives only on Nostr has no feed, so it has no feed
+GUID to use; an id that the writer keeps works for both forms. And one playlist
+keeps one address for life, whatever happens to its feed.
+
+An earlier revision of this note gave another reason, and it was wrong: that no
+row stores Boost Me Bitch's feed GUID, so a feed that moved would get a new one.
+The GUID is a UUIDv5 of the feed URL when the playlist is made, and then the row
+keeps it (`podcast_guid text not null unique` in `scripts/community-schema.sql`
+at `2e333c04`), so a move does not change it there. The risk is real only for an
+app that computes the GUID from the URL each time: with `d` = the GUID, its
+moved feed would get a second address, and the old one would keep a live pointer
+to a dead URL.
 
 The spec states this app-neutrally: `d` is an id that the writer keeps, and a
 reader never parses it. Another app may use any stable id.
