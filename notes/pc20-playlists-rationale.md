@@ -1,0 +1,210 @@
+# Why the playlist format is the way it is
+
+Companion to [pc20-playlists.md](../pc20-playlists.md). **Nothing here is
+normative.** The spec states rules; this file records why each one exists, what
+was measured, and what was considered and rejected. An implementation written
+against this file alone will not interoperate.
+
+Every section is anchored so the spec can link to it.
+
+**Sources, read 2026-12-16.** `boostmebitch` at `4aad7eed` (branch `ui-batch`)
+and `2e333c04` (`main`): the design
+`docs/superpowers/specs/2026-12-14-nostr-only-playlists-design.md`, the event
+module `lib/nostr/playlist-event.ts`, and the feed writer
+`lib/community/feed-doc.ts`. Chad's answers to the nine questions of the plan
+"playlist directory and the Nostr update signal", 2026-12-16. No app writes the
+pointer form yet, so nothing below was measured on a pointer in production.
+
+---
+
+## A pointer, not a copy
+<a id="pointer-not-copy"></a>
+
+Kind `30333` began as a Nostr-only playlist: one signed event that is the whole
+playlist, with no server and no feed (Boost Me Bitch design, 2026-12-14). Then
+the same design added a "Nostr copy" of every RSS playlist that an account
+saves: every song as an `i` tag, plus an `r` tag naming the feed. That copy runs
+on Boost Me Bitch's alpha site only, behind `NEXT_PUBLIC_NOSTR_PLAYLISTS`.
+
+The copy has three costs:
+
+- **Two copies of the songs.** The feed and the event can disagree, and a reader
+  cannot tell which one is current.
+- **No event for a long playlist.** The copy stops at a byte budget of about 300
+  songs ([Size](#size)), and Chad's own playlists run to 1,000–2,100 songs. Those
+  playlists sent no signal at all.
+- **A signal that is mostly payload.** Each save re-sent every song to every
+  relay to say one thing: this feed changed.
+
+Three ways were weighed on 2026-12-16:
+
+| | A. Keep the copy | B. A pointer form of `30333` | C. A second kind for pointers |
+|---|---|---|---|
+| An RSS playlist's event | every song, plus `r` | `r`, the GUID, the title, the cover | a new kind with the same |
+| Copies of the songs | two | one | one |
+| A playlist past ~300 songs | no event | an event | an event |
+| Filter for every playlist | `{"kinds":[30333]}` | `{"kinds":[30333]}` | two kinds |
+
+Chad chose B (question 1). A was the "two copies" problem. C made every app
+watch two kinds for one thing, and a playlist that moved from Nostr-only to RSS
+would change kind and therefore address.
+
+## The kind number
+<a id="kind-choice"></a>
+
+Chad chose `30333` (question 6; first named 2026-12-14). It sits beside `10333`,
+the favorites list. It was free in `nostr-protocol/registry-of-kinds` on
+2026-12-14 and again on 2026-12-16 (`07f597a`), and no NIP names it
+(`nostr-protocol/nips` at `adf7c72`). A registry PR follows after this spec
+merges; that is Chad's step.
+
+Kind `34139` is registered as "Music Playlist", and it was the obvious
+alternative. It was not used, because its tracks are `a` tags that point at
+kind `36787` track events, and most RSS songs have no such event. One `34139`
+reader, zaptrax, takes tracks from `a` tags only, so a `34139` with `i` tags
+would show there as a playlist of 0 tracks (read from its code, not run). A new
+kind shows another app nothing rather than a broken playlist.
+
+## No payee in the event
+<a id="no-payee"></a>
+
+"No `<podcast:value>`, ever" (Chad, 2026-11-15) covers the playlists that Boost
+Me Bitch hosts: a playlist maker gets no cut. A song pays its own feed's value
+block. A pointer adds nothing here: the feed it names carries its own value
+block, or none.
+
+## `d` is not the GUID
+<a id="d-is-not-the-guid"></a>
+
+Chad chose the database row id for `d` (question 3), and the feed GUID goes in
+the `i` tag. The reason is a fact about Boost Me Bitch's feeds: the feed GUID is
+a UUIDv5 of the feed URL, and no row stores it, so a new URL gives a new GUID.
+With `d` = the GUID, a feed that moved would get a second address, and the old
+address would keep a live pointer to a dead URL. With `d` = the row id, a move is
+a new version at the same address.
+
+The spec states this app-neutrally: `d` is an id that the writer keeps, and a
+reader never parses it. Another app may use any stable id.
+
+## `r` wins over song tags
+<a id="r-wins"></a>
+
+The alpha copy carries `r` and every song. A reader that read its songs would
+show a list that may be older than the feed it points at, and the
+spec's rule is that the feed wins. So an event with `r` is a pointer, whatever
+else it holds, and its song tags are not read. An alpha copy has no
+`["i", "podcast:guid:<G>"]` tag, so it fails [trust](#trust) and no reader
+shows it. That costs nothing outside alpha: only Boost Me Bitch reads `30333`
+today, and its next save of each playlist replaces the copy with a pointer at
+the same address.
+
+A tombstone is checked first, before `r`, so that a delete that still carries
+an old `r` or old songs is a delete.
+
+## Trust
+<a id="trust"></a>
+
+**Anyone can sign an event whose `r` names any feed.** Without a check, a
+stranger could put any playlist in every reader's directory under their own
+name, or point a familiar title at their own feed.
+
+The check uses what the feed says about itself. Boost Me Bitch's playlist feeds
+name their maker in a channel-level `<podcast:txt purpose="npub">`
+(`lib/community/feed-doc.ts`). Two spellings of that purpose are live: Podhome
+writes `npub` and other hosts write `nostr`, so a reader that takes one spelling
+misses real feeds (Boost Me Bitch `docs/feeds.md`).
+
+Where the key is read matters:
+
+- **The channel only.** A `<podcast:liveItem>` in the channel header carries its
+  own `<podcast:txt>`; read as the feed's, one broadcast's guest becomes the
+  playlist's owner. An `<item>`'s tag speaks for that item.
+- **Never `<podcast:person npub>`.** A person tag names a participant. A
+  playlist that features an artist is not the artist's playlist.
+
+**The GUID check.** The key check alone does not stop this: an attacker signs a
+pointer whose `r` is the attacker's own feed, which names the attacker's key,
+and whose `i` is a victim's playlist GUID. The key matches. Requiring the feed's
+`<podcast:guid>` to equal the `i` GUID stops the lazy form. It does not stop an
+attacker whose feed also claims the victim's GUID: a feed's GUID is whatever
+the feed says. So the spec says what that leaves: a GUID lookup can return
+several trusted pointers, and a reader that already knows the feed URL for the
+GUID uses only the pointer at that URL.
+
+**The medium check.** `30333` is a music playlist. Without the check, any
+trusted pointer could list an album or a podcast as a playlist.
+
+**Three results, not two.** A reader that files a timeout or a 503 as "refused"
+or "deleted" drops a real playlist from its directory each time a host
+restarts. So "unreadable" keeps what the reader last trusted, and only a 410 is
+a delete: Boost Me Bitch answers 410 for a deleted community playlist.
+
+**The feed wins** on the title and the cover; on the GUID, a mismatch refuses
+the pointer. The event's copies of
+those are for a reader that lists playlists before it fetches any feed.
+
+## `r` is hostile input
+<a id="r-is-hostile"></a>
+
+A pointer is signed by anyone, and its `r` makes a reader's server send a GET.
+A plain `fetch` of it can reach the reader's own network. This repo learned the
+cost once: an image-proxy recipe claimed to refuse private addresses and had
+three bypasses — redirects followed unchecked, `::ffff:` hosts, and hostnames
+never resolved — and was withdrawn. The [safe feed
+fetch](../catalog/recipes/safe-feed-fetch/) recipe is the one to copy.
+
+## Send after the feed is ready
+<a id="send-after-feed"></a>
+
+A reader that sees a new pointer fetches the feed at once. If the event leaves
+before the feed is stored, or while a CDN still serves the old feed, the reader
+gets the old feed — and with `If-None-Match` it may keep it until the next
+signal. Boost Me Bitch's podping already runs in this order: save the row, drop
+the CDN copy, then send.
+
+## The tombstone
+<a id="tombstone"></a>
+
+NIP-09 is a request, and some relays ignore it. A relay keeps only the newest
+version of an address, so a tombstone version replaces the live one even on a
+relay that ignores kind `5`. A relay that honours the kind `5` drops the
+tombstone too, which is why a reader also asks for the kind `5` by `#a`. A relay
+that missed both still serves the old version, and the reader that asked the
+other relays still reads it as deleted.
+
+For a pointer, the feed itself is a third signal: a 410 says deleted when both
+events were lost.
+
+## Size
+<a id="size"></a>
+
+Only the songs form has a size problem. Measured in the Boost Me Bitch design on
+2026-12-14 (events built and computed locally; nothing signed or sent):
+
+- strfry's default `maxEventSize` is 65,536 bytes, with `maxNumTags` 2000. A
+  playlist past about 1,990 songs fails on a default strfry by tag count alone.
+- A NIP-46 bunker gets the event inside a kind `24133` request, NIP-44 padded
+  and then base64 encoded. On a signer relay with strfry's default cap, the
+  largest playlist a bunker can sign is about 310 songs.
+- So Boost Me Bitch refuses a songs event over 37,000 bytes of unsigned JSON,
+  about 300 songs with normal guids.
+
+A pointer is a few hundred bytes whatever the playlist holds, which is one more
+reason the pointer form exists.
+
+## Who writes
+<a id="who-writes"></a>
+
+Chad, 2026-12-16 (question 2): the maker's key signs, for account playlists
+only, and guest playlists stay RSS only and send no pointer. A Boost Me Bitch
+guest playlist's feed does name a key — the random key the guest's browser made
+— so a guest pointer would pass trust. Sending none is Boost Me Bitch's choice
+("Keep rss only", Chad, 2026-12-14), not a rule of the format: the guest key
+lives in one browser, and if it is lost nobody could delete the event.
+
+## How to watch
+<a id="watch"></a>
+
+The `since` overlap of 600 seconds catches an event that a relay received late,
+or whose `created_at` is a little behind. `If-None-Match` makes the fetch on
+each signal cheap when the feed did not change.
