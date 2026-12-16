@@ -16,8 +16,9 @@ They are numbered apart from the 32 favorites vectors in
 
 **They test a reader only.** A writer's rules — send after the feed is ready, a
 later `created_at`, nothing on a save that changes nothing — are about what an
-app does in time, and a pure function cannot observe them. Test those in your
-app, against a local relay, with throwaway keys.
+app does in time, and a pure function cannot observe them. The lowercase GUID in
+a pointer's `i` tag is a writer's rule too, and no function here writes an event.
+Test those in your app, against a local relay, with throwaway keys.
 
 ## Point it at your reader
 

@@ -84,7 +84,7 @@ A songs event:
 | `["image", <https URL>]` | both | the cover. Optional |
 | `["description", <text>]` | both | one paragraph. Optional |
 | `["r", <https URL>]` | pointer | the `musicL` feed that is the playlist. Required in a pointer |
-| `["i", "podcast:guid:<G>"]` | pointer | the feed's `<podcast:guid>`, exactly two elements. Required in a pointer |
+| `["i", "podcast:guid:<G>"]` | pointer | the feed's `<podcast:guid>` in lowercase, exactly two elements. Required in a pointer |
 | `["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` | songs | one song. Tag order is play order |
 | `["deleted", "1"]` | tombstone | this playlist is deleted ([Delete](#delete)) |
 | `["client", <name>]` | both | the app that wrote it. Optional |
@@ -192,6 +192,12 @@ for a feed it publishes, and never for another app's playlist: that app sends
 its own. A feed that names no key gets no pointer, because no reader could
 trust one. An app may choose to send no pointer for a feed that does name one.
 ([why](notes/pc20-playlists-rationale.md#who-writes))
+
+**Write the pointer's GUID in lowercase,** whatever case the feed uses, and look
+one up in lowercase. A relay matches `#i` exactly, so a GUID in capitals is a
+playlist that a lowercase lookup never finds. A reader still accepts capitals in
+an event it already has ([Trust](#trust)).
+([why](notes/pc20-playlists-rationale.md#trust))
 
 **Send after the feed is ready.** Store the change, drop any CDN copy of the
 feed, then sign and send. A reader that fetches on the signal must get the new

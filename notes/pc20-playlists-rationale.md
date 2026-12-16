@@ -141,7 +141,10 @@ pointer, and, worse, would let two spellings of one GUID pass as two playlists.
 
 A relay does not share this rule: it matches a `#i` filter exactly. A lookup for
 the lowercase GUID does not return a pointer whose `i` tag holds capitals, and
-the reader never gets to compare it.
+the reader never gets to compare it. So the writer puts the GUID in lowercase
+(Chad, 2026-12-16), and one spelling finds every conforming pointer. The feed
+itself does not have to change. The reader's case-blind compare stays, for a
+feed in capitals and for a writer that missed the rule.
 
 **The medium check.** `30333` is a music playlist. Without the check, any
 trusted pointer could list an album or a podcast as a playlist.
