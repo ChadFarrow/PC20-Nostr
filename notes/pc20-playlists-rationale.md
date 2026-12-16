@@ -133,6 +133,16 @@ the feed says. So the spec says what that leaves: a GUID lookup can return
 several trusted pointers, and a reader that already knows the feed URL for the
 GUID uses only the pointer at that URL.
 
+**The GUID compares case-blind, the medium exactly** (Chad, 2026-12-16). A
+`<podcast:guid>` is a UUID, and the case of its hex digits carries no meaning;
+a tool may write it in capitals. An exact compare would refuse a maker's own
+pointer, and, worse, would let two spellings of one GUID pass as two playlists.
+`musicL` is a fixed word of the podcast namespace, so it has one spelling.
+
+A relay does not share this rule: it matches a `#i` filter exactly. A lookup for
+the lowercase GUID does not return a pointer whose `i` tag holds capitals, and
+the reader never gets to compare it.
+
 **The medium check.** `30333` is a music playlist. Without the check, any
 trusted pointer could list an album or a podcast as a playlist.
 

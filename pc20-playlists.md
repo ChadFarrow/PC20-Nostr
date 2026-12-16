@@ -153,8 +153,10 @@ pointer as a playlist only when the feed answers for the key that signed it:
   `<podcast:person npub>`, which names a participant and not the feed. A feed
   may name more than one key; any one of them matches. (Vector 5)
 - **The feed's `<podcast:guid>` equals the GUID of the pointer's `i` tag.**
-  (Vector 6)
-- **The feed's `<podcast:medium>` is `musicL`.** (Vector 6)
+  Compare the two without regard to case: a feed that writes its GUID in
+  capitals still matches. (Vectors 6, 10)
+- **The feed's `<podcast:medium>` is `musicL`,** compared exactly: `musicl` is
+  not it. (Vectors 6, 10)
 
 A trust check has three results, and a reader keeps them apart (Vector 7):
 
@@ -174,7 +176,8 @@ is refused. ([why](notes/pc20-playlists-rationale.md#trust))
 **A GUID is a claim, not a proof.** An attacker can host a feed that names
 their own key and a victim's GUID, and that pointer passes all three checks for
 the attacker's feed. So a `#i` lookup can return trusted pointers from several
-keys with several `r` URLs. A reader that already knows the feed URL for a GUID
+keys with several `r` URLs. Two GUIDs that differ only in case are one GUID
+here too (Vector 10). A reader that already knows the feed URL for a GUID
 uses only the pointer whose `r` is that URL. (Vector 8)
 
 **`r` is hostile input.** It must be `https`. A server fetches it through a

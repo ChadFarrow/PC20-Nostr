@@ -1,4 +1,4 @@
-# The 9 playlist vectors
+# The 10 playlist vectors
 
 Behaviors a conforming reader of kind `30333` must pin, stated so they can be
 written against any test runner. They are executable in
@@ -86,6 +86,11 @@ only the pointer whose `r` is that URL.
 GUID, so `{"#i":["podcast:guid:<G>"]}` on a relay also returns a songs event that
 holds a song of feed `G`. That event names no playlist `G`.
 
+**10. GUID case does not matter, medium case does.** A pointer and a feed that
+spell one GUID in different cases match, whichever of the two has the capitals,
+and a GUID lookup finds the pointer in either spelling. A different GUID is
+still refused. `musicl` and `MUSICL` are not `musicL`.
+
 ## What each vector catches
 
 | # | What it catches |
@@ -99,6 +104,7 @@ holds a song of feed `G`. That event names no playlist `G`.
 | 7 | A host outage or a 404 read as a delete |
 | 8 | A GUID lookup that shows whichever trusted pointer came first |
 | 9 | A songs event listed as a playlist because a relay matched its `#i` |
+| 10 | A maker's own pointer refused because one tool wrote the GUID in capitals; a medium check loosened along with the GUID check |
 
 ## The suite is mutation-tested
 
@@ -127,10 +133,14 @@ confirm yours is what fails.
 | Count `<podcast:person npub>` | 5 |
 | Read any `<podcast:txt>`, whatever its purpose | 5 |
 | Accept `purpose="npub"` only | 5 |
-| Skip the GUID check | 1, 6 |
-| Skip the medium check | 6 |
+| Skip the GUID check | 1, 6, 10 |
+| Skip the medium check | 6, 10 |
 | Read a 404 as a delete | 7 |
 | Read a 200 that is not a feed as refused | 7 |
 | Read a timeout as refused | 7 |
 | Ignore the known feed URL in a GUID lookup | 8 |
 | Find pointers by a `#i` match | 9 |
+| Compare the feed's GUID exactly | 10 |
+| Lowercase only the feed's GUID, not the pointer's | 10 |
+| Compare the GUID exactly in a GUID lookup | 10 |
+| Compare the medium case-blind | 10 |

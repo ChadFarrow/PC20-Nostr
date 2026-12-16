@@ -27,6 +27,11 @@ function song(tag) {
   return feedGuid && itemGuid ? { feedGuid, itemGuid } : null;
 }
 
+/** Two playlist GUIDs, compared without regard to case. An absent one equals nothing. */
+function sameGuid(a, b) {
+  return Boolean(a) && Boolean(b) && a.toLowerCase() === b.toLowerCase();
+}
+
 function isHttps(u) {
   try { return new URL(u).protocol === 'https:'; } catch { return false; }
 }
@@ -170,20 +175,20 @@ export function trust(ev, response) {
   if (response.status !== 200 || typeof response.body !== 'string' || !/<rss[\s>]/.test(response.body)) return 'unreadable';
   const f = feedFacts(response.body);
   if (!f.keys.includes(ev.pubkey)) return 'refused';
-  if (!c.feedGuid || f.guid !== c.feedGuid) return 'refused';
+  if (!sameGuid(f.guid, c.feedGuid)) return 'refused';
   if (f.medium !== 'musicL') return 'refused';
   return 'trusted';
 }
 
 /**
- * The pointers among `events` that name playlist GUID `guid`. A songs event
+ * The pointers among `events` that name playlist GUID `guid`, in any case. A songs event
  * that holds a song of feed `guid` is not one. With `knownFeedUrl`, only a
  * pointer whose `r` is that URL.
  */
 export function forGuid(events, guid, knownFeedUrl = null) {
   return events.filter((e) => {
     const c = classify(e);
-    if (c.form !== 'pointer' || c.feedGuid !== guid) return false;
+    if (c.form !== 'pointer' || !sameGuid(c.feedGuid, guid)) return false;
     return knownFeedUrl === null || c.feedUrl === knownFeedUrl;
   });
 }

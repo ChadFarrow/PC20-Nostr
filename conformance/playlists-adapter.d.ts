@@ -32,7 +32,7 @@ export interface Classified {
   songs: Song[];
   /** A pointer's `r`. */
   feedUrl: string | null;
-  /** A pointer's `i` GUID, without the `podcast:guid:` prefix. */
+  /** A pointer's `i` GUID as the event spells it, without the `podcast:guid:` prefix. */
   feedGuid: string | null;
 }
 
@@ -54,12 +54,12 @@ export type FeedResponse = { status: number; body: string } | null;
 
 /**
  * A pointer checked against its feed. 'deleted' is a 410 only. A non-pointer
- * is 'refused'. Vectors 3, 5, 6, 7, 8.
+ * is 'refused'. Vectors 1, 3, 5, 6, 7, 8, 10.
  */
 export function trust(event: NostrEvent, response: FeedResponse): 'trusted' | 'refused' | 'unreadable' | 'deleted';
 
 /**
- * The pointers among `events` whose `i` GUID is `guid`. With `knownFeedUrl`,
- * only those whose `r` is that URL. Vectors 8, 9.
+ * The pointers among `events` whose `i` GUID is `guid`, in any case. With `knownFeedUrl`,
+ * only those whose `r` is that URL. Vectors 8, 9, 10.
  */
 export function forGuid(events: NostrEvent[], guid: string, knownFeedUrl?: string | null): NostrEvent[];

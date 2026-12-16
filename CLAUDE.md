@@ -109,7 +109,7 @@ A **reference repo with six parts**, none of which is an application.
    "playlist directory and the Nostr update signal", from Chad's nine answers
    that day; the rationale names each answer — do not reopen one without him.
    It follows the favorites split: rules in the spec, reasons in
-   `notes/pc20-playlists-rationale.md`, and its own 9 **reader** vectors in
+   `notes/pc20-playlists-rationale.md`, and its own 10 **reader** vectors in
    `conformance/playlists.md`, run by
    `node --test conformance/playlists.test.mjs` against
    `conformance/reference/playlists.mjs` (adapter:
@@ -117,7 +117,8 @@ A **reference repo with six parts**, none of which is an application.
    never fold them into that count. The trust rule is the load-bearing part:
    a pointer counts only when the feed's channel-level
    `<podcast:txt purpose="npub|nostr">` names the signing key AND the feed's
-   `<podcast:guid>` equals the `i` GUID AND the medium is `musicL`. As of
+   `<podcast:guid>` equals the `i` GUID (compared case-blind, Chad,
+   2026-12-16) AND the medium is exactly `musicL`. As of
    2026-12-16 no app writes the pointer form; boostmebitch writes the songs
    form plus `r` on alpha only (`ui-batch` at `4aad7eed`), and the spec reads
    that copy as an untrusted pointer.

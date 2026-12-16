@@ -222,3 +222,17 @@ test('9. A #i match is not a pointer', () => {
   assert.deepEqual(forGuid([s, pointer()], GUID).map((e) => e.id), [ID(1)]);
   assert.deepEqual(forGuid([s], GUID), []);
 });
+
+test('10. GUID case does not matter, medium case does', () => {
+  const UP = GUID.toUpperCase();
+  assert.notEqual(UP, GUID, 'the fixture has letters to change');
+  assert.equal(trust(pointer(), ok(feedXml({ guid: UP }))), 'trusted', 'capitals in the feed');
+  assert.equal(trust(pointer({ guid: UP }), ok(feedXml())), 'trusted', 'capitals in the pointer');
+  assert.equal(trust(pointer({ guid: VICTIM_GUID.toUpperCase() }), ok(feedXml())), 'refused', 'another GUID is still another GUID');
+  // A GUID lookup finds the pointer in either spelling.
+  assert.deepEqual(forGuid([pointer({ guid: UP })], GUID).map((e) => e.id), [ID(1)]);
+  assert.deepEqual(forGuid([pointer()], UP, FEED).map((e) => e.id), [ID(1)]);
+  // The medium is one fixed word.
+  assert.equal(trust(pointer(), ok(feedXml({ medium: 'musicl' }))), 'refused');
+  assert.equal(trust(pointer(), ok(feedXml({ medium: 'MUSICL' }))), 'refused');
+});
