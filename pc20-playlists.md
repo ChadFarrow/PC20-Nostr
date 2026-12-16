@@ -130,9 +130,10 @@ Classify each event in this order. Every event is exactly one of these.
 (Vectors 1, 2, 3)
 
 1. **Tombstone** — it has `["deleted", "1"]`. Nothing else in it is read.
-2. **Pointer** — it has an `r` tag. **Its song tags, if any, are not read:**
-   the feed is the playlist. A reader opens it only through
-   [Trust](#trust).
+2. **Pointer** — it has an `r` tag whose value is an `https` URL. **Its song
+   tags, if any, are not read:** the feed is the playlist. A reader opens it
+   only through [Trust](#trust). An `r` that is not an `https` URL makes the
+   event refused.
 3. **Songs** — it has at least one song tag.
 4. **Refused** — anything else, including an event with no `d` or no title. A
    reader does not show it.
@@ -177,9 +178,9 @@ keys with several `r` URLs. A reader that already knows the feed URL for a GUID
 uses only the pointer whose `r` is that URL. (Vector 8)
 
 **`r` is hostile input.** It must be `https`. A server fetches it through a
-fetch that refuses private, loopback and link-local addresses and checks every
-redirect, as the [safe feed fetch](catalog/recipes/safe-feed-fetch/) recipe
-does. ([why](notes/pc20-playlists-rationale.md#r-is-hostile))
+fetch that refuses loopback, private, link-local and cloud-metadata addresses,
+refuses a name that resolves to one, and checks every redirect again, as the
+[safe feed fetch](catalog/recipes/safe-feed-fetch/) recipe does. ([why](notes/pc20-playlists-rationale.md#r-is-hostile))
 
 ## Who writes
 
@@ -207,6 +208,11 @@ the lowest `id` (NIP-01). An older version is what the author replaced, also
 when a relay sends it later or sends only it. Only events from the author of
 the address count: the address includes the pubkey. (Vector 4)
 
+**Pick the newest version first, then classify it.** A newer version that is
+refused hides the older ones; it does not bring an older playlist back. A relay
+keeps only the newest version, so a reader that skipped it would show what no
+relay that got the update still holds. (Vector 4)
+
 ## Delete
 
 A delete is two events:
@@ -214,7 +220,9 @@ A delete is two events:
 1. **A tombstone:** a new version at the same address with `["deleted", "1"]`,
    an empty title, and no `r` and no song tags. A relay that ignores NIP-09
    still serves it, because it keeps only the newest version of the address.
-2. **A NIP-09 kind `5`** from the same key with `["a", "30333:<pubkey>:<d>"]`.
+2. **A NIP-09 kind `5`** from the same key with `["a", "30333:<pubkey>:<d>"]`
+   and `["k", "30333"]`. The `k` tag is what lets a watcher find it
+   ([How to watch](#how-to-watch)).
 
 A reader reads a playlist as deleted when (Vector 3):
 
@@ -233,10 +241,21 @@ still serves the old version. ([why](notes/pc20-playlists-rationale.md#tombstone
 
 ```text
 first read:  {"kinds":[30333]}                      keep the newest version of each address
+             page back with "until": <oldest created_at seen> until a page is empty
 then:        {"kinds":[30333], "since": <last seen - 600>}
-             keep the subscription open, or ask every 5-15 minutes
+             {"kinds":[5], "#k":["30333"], "since": <last seen - 600>}
+             keep both subscriptions open, or ask every 5-15 minutes
 on a newer pointer:  GET the feed at r (If-None-Match), run Trust, read its remoteItems
+on a kind 5:         apply it to each address its "a" tags name (Delete)
 ```
+
+**A relay answers a limited number of events per query** (500 on the relays
+that state it), so one `{"kinds":[30333]}` is the newest few hundred playlists,
+not the directory. Page with `until`.
+
+**Watch for the kind `5` too.** A relay that honours it drops every version of
+the address, so the `30333` subscription shows nothing new, and a songs
+playlist has no feed to answer 410. The kind `5` is the only signal left.
 
 The 600-second overlap catches an event that a relay got late
 ([why](notes/pc20-playlists-rationale.md#watch)). An app that

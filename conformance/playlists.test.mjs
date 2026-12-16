@@ -106,11 +106,13 @@ test('1. A pointer holds no songs: the feed is the playlist', () => {
 
 test('2. A songs event: the pair is the song, tag order is play order', () => {
   const s = classify(songsEvent({ tags: [['title', 'Road trip'], S2, ['i', 'podcast:item:guid:lonely'], S1,
-    ['i', `podcast:guid:${GUID}`], [...S1, 'https://hint.example'], S2] }));
+    ['i', `podcast:guid:${GUID}`], [...S3, 'https://hint.example'], S2] }));
   assert.equal(s.form, 'songs');
   assert.deepEqual(s.songs, [
     { feedGuid: S2[1].slice(13), itemGuid: S2[2].slice(18) },
     { feedGuid: S1[1].slice(13), itemGuid: S1[2].slice(18) },
+    // Anything after position 2 is ignored: this song is still a song.
+    { feedGuid: S3[1].slice(13), itemGuid: S3[2].slice(18) },
   ]);
   // No title, or no d: refused.
   assert.equal(classify(songsEvent({ tags: [S1, S2] })).form, 'refused');
@@ -154,6 +156,12 @@ test('4. The newest version wins', () => {
   // A newer tombstone beats a live version.
   const gone = tombstone({ created_at: 400, id: ID(7) });
   assert.equal(classify(newest([v2, gone, v1])[0]).form, 'tombstone');
+  // A newer version that is refused hides the older one: the old playlist does not come back.
+  const broken = ev({ created_at: 500, id: ID(0xc), tags: [['title', ''], S1] });
+  const n = newest([v2, broken]);
+  assert.equal(n.length, 1);
+  assert.equal(n[0].id, ID(0xc));
+  assert.equal(classify(n[0]).form, 'refused');
   // The same d under another key is another address.
   const theirs = pointer({ pubkey: OTHER, created_at: 999, id: ID(8) });
   assert.equal(newest([v2, theirs]).length, 2);

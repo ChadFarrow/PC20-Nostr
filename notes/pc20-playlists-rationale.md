@@ -60,9 +60,11 @@ merges; that is Chad's step.
 
 Kind `34139` is registered as "Music Playlist", and it was the obvious
 alternative. It was not used, because its tracks are `a` tags that point at
-kind `36787` track events, and most RSS songs have no such event. One `34139`
-reader, zaptrax, takes tracks from `a` tags only, so a `34139` with `i` tags
-would show there as a playlist of 0 tracks (read from its code, not run). A new
+kind `36787` track events, and most RSS songs have no such event. The Boost Me
+Bitch design (`4aad7eed`) records that one `34139` reader, zaptrax, takes
+tracks from `a` tags only (`parseNostrMusicPlaylist`), so a `34139` with `i`
+tags would show there as a playlist of 0 tracks. That design read zaptrax's
+code and did not run it, and this repo did not re-read it. A new
 kind shows another app nothing rather than a broken playlist.
 
 ## No payee in the event
@@ -204,6 +206,15 @@ lives in one browser, and if it is lost nobody could delete the event.
 
 ## How to watch
 <a id="watch"></a>
+
+The relay limit is from the Boost Me Bitch design (2026-12-14): `max_limit` is
+500 on every relay that states it (damus, primal, fountain, basspistol,
+purplepag.es, powr), so an unpaged read is the newest few hundred playlists.
+
+NIP-09 says a deletion request SHOULD carry a `k` tag for each kind it deletes.
+The spec makes it required for `30333`, because a watcher can only ask for kind
+`5` by `#k` without first knowing every address: a relay that honours the
+request drops every version, and nothing else arrives.
 
 The `since` overlap of 600 seconds catches an event that a relay received late,
 or whose `created_at` is a little behind. `If-None-Match` makes the fetch on

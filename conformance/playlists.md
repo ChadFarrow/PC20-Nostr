@@ -35,16 +35,17 @@ extracted: no app runs it.
 
 ## The vectors
 
-**1. A pointer holds no songs: the feed is the playlist.** An event with an `r`
-tag is a pointer, and its songs are the feed's. Pin that an event with `r` AND
-song tags — the full copy that one app writes on its alpha site — is a pointer
-whose song tags are not read, so a reader never shows a stale half-list beside
-the feed. An `r` that is not `https` is refused, and a two-element
+**1. A pointer holds no songs: the feed is the playlist.** An event with an
+`https` `r` tag is a pointer, and its songs are the feed's. Pin that an event
+with `r` AND song tags — the full copy that one app writes on its alpha site —
+is a pointer whose song tags are not read, so a reader never shows a stale
+half-list beside the feed; that copy has no feed GUID tag, so trust refuses it.
+An `r` that is not `https` is refused, and a two-element
 `["i", "podcast:guid:<G>"]` is never a song.
 
 **2. A songs event: the pair is the song, and tag order is play order.** Only
 `["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` is a song; anything after
-position 2 is ignored. A two-element item tag is not a song (there is no entry
+position 2 is ignored, so a longer tag is still that song. A two-element item tag is not a song (there is no entry
 above it to take a feed from), a feed GUID tag is not a song, and a song that
 repeats keeps its first place. An event with no title, no `d`, or no song is
 refused.
@@ -57,8 +58,9 @@ event at all.
 
 **4. The newest version wins.** The higher `created_at`; on a tie, the lowest
 `id`; and arrival order never matters, so an old version that a slow relay sends
-last does not replace the new one. A newer tombstone beats a live version. The
-same `d` under another key is another address.
+last does not replace the new one. A newer tombstone beats a live version. A
+newer version that is refused still hides the older one: pick the newest, then
+classify. The same `d` under another key is another address.
 
 **5. A pointer from the wrong key is refused.** The feed's channel must name
 the event's pubkey in `<podcast:txt purpose="npub">` or `purpose="nostr"`. Pin
@@ -91,7 +93,7 @@ holds a song of feed `G`. That event names no playlist `G`.
 | 1 | A full copy's song tags shown beside, or instead of, the feed it points at |
 | 2 | A song keyed on the item guid alone; a legacy two-element tag given a feed nobody named |
 | 3 | A tombstone read as a playlist; a kind 5 from anyone, for any address, or one second too strict |
-| 4 | The last event to arrive treated as the newest |
+| 4 | The last event to arrive treated as the newest; a broken newer version skipped, so the old playlist comes back |
 | 5 | Anyone's pointer accepted for anyone's feed; a participant's npub read as the feed's owner |
 | 6 | A pointer that names a victim's GUID beside the attacker's own feed; an album listed as a playlist |
 | 7 | A host outage or a 404 read as a delete |
@@ -111,10 +113,12 @@ confirm yours is what fails.
 | Accept an `r` that is not `https` | 1 |
 | Read songs before `deleted` | 3, 4 |
 | Read a two-element item tag as a song | 2 |
+| Require a song tag of exactly three elements | 2 |
 | Keep a repeated song twice | 2 |
-| Accept an empty title | 2 |
+| Accept an empty title | 2, 4 |
 | Keep the first version seen, not the newest | 4 |
 | Break a `created_at` tie to the highest `id` | 4 |
+| Skip refused versions before picking the newest | 4 |
 | Accept a kind 5 from any key | 3 |
 | Require a kind 5 to be strictly newer | 3 |
 | Accept a kind 5 for any address | 3 |
@@ -123,7 +127,7 @@ confirm yours is what fails.
 | Count `<podcast:person npub>` | 5 |
 | Read any `<podcast:txt>`, whatever its purpose | 5 |
 | Accept `purpose="npub"` only | 5 |
-| Skip the GUID check | 6 |
+| Skip the GUID check | 1, 6 |
 | Skip the medium check | 6 |
 | Read a 404 as a delete | 7 |
 | Read a 200 that is not a feed as refused | 7 |
