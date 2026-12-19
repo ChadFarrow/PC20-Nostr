@@ -20,7 +20,7 @@ do not rewrite existing prose into STE.
 
 ## What this repo is
 
-A **reference repo with five parts**, none of which is an application.
+A **reference repo with six parts**, none of which is an application.
 
 1. **The favorites spec.** `pc20-favorites.md` — an app-neutral format for
    sharing Podcasting 2.0 guids between apps over Nostr, as a single
@@ -101,8 +101,29 @@ A **reference repo with five parts**, none of which is an application.
    because it must name bots and tools that are not live sites, and
    `check-recipes.sh` step 8 refuses two of those names in the catalog.
    Its vectors are prose until the wording is approved.
+6. **The playlist spec.** `pc20-playlists.md` — kind 30333, one addressable
+   event per music playlist, in two forms: the songs form (a Nostr-only
+   playlist, songs as favorites item entries) and the pointer form (`r` = a
+   `musicL` feed, `["i","podcast:guid:<G>"]` = its GUID, no songs; the feed
+   is the playlist). Written 2026-12-16 as PR 0 of the boostmebitch plan
+   "playlist directory and the Nostr update signal", from Chad's nine answers
+   that day; the rationale names each answer — do not reopen one without him.
+   It follows the favorites split: rules in the spec, reasons in
+   `notes/pc20-playlists-rationale.md`, and its own 10 **reader** vectors in
+   `conformance/playlists.md`, run by
+   `node --test conformance/playlists.test.mjs` against
+   `conformance/reference/playlists.mjs` (adapter:
+   `PC20_PLAYLISTS_ADAPTER`). They are numbered apart from the favorites 35;
+   never fold them into that count. The trust rule is the load-bearing part:
+   a pointer counts only when the feed's channel-level
+   `<podcast:txt purpose="npub|nostr">` names the signing key AND the feed's
+   `<podcast:guid>` equals the `i` GUID (compared case-blind, Chad,
+   2026-12-16) AND the medium is exactly `musicL`. As of
+   2026-12-16 no app writes the pointer form; boostmebitch writes the songs
+   form plus `r` on alpha only (`ui-batch` at `4aad7eed`), and the spec reads
+   that copy as an untrusted pointer.
 
-One page sits outside those five. `pc20-favorites-feed-guid-migration.md` says
+One page sits outside those six. `pc20-favorites-feed-guid-migration.md` says
 what `stablekraft-app` and `boostmebitch` each have to change so an item entry
 carries the guid of its feed, read at `4722dd8` and `938f90d`. With the boost
 survey's "What each would change" list, it is one of two places here that tell
@@ -508,8 +529,8 @@ and read the other one.
   `podcast:guid:F` at position 1 and turns one saved episode into a favorite
   of the whole show.
 - **Every kind here is self-assigned, not NIP-allocated**: 10333 for
-  favorites, 3369 / 33369 / 23369 for playback events. Say so wherever it
-  matters, and keep the collision cost stated: relay filters are
+  favorites, 30333 for playlists, 3369 / 33369 / 23369 for playback events.
+  Say so wherever it matters, and keep the collision cost stated: relay filters are
   kind-scoped, so a later NIP landing on the same number would put two
   unrelated event types into every query either app makes.
 

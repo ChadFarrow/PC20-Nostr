@@ -1,7 +1,7 @@
 # PC20-Nostr
 
 Working code from five live Podcasting 2.0 sites, packaged so you can drop a
-feature into your own app. Plus two draft specs for carrying Podcasting 2.0 data
+feature into your own app. Plus three draft specs for carrying Podcasting 2.0 data
 over Nostr.
 
 New to the terms? → **[GLOSSARY.md](GLOSSARY.md)**
@@ -43,15 +43,15 @@ in one file. The code is MIT ([LICENSE](LICENSE)).
 
 ## The specs
 
-Six documents discuss the favorites format, and **only the two under
-Normative define anything an implementation has to match.** The other four are
-background: they record why a rule exists, how a decision was reached, what
-each app has to change, and what a review proposes, and an implementation
-written against them will not interoperate. If you are implementing, read the normative pair and stop there.
+**Only the three specs under Normative define anything an implementation has
+to match.** The documents under Background record why a rule exists, how a
+decision was reached, what each app has to change, and what a review proposes,
+and an implementation written against them will not interoperate. If you are
+implementing, read the normative spec you need and stop there.
 
-Both normative specs are proposals with real failure modes behind them, not
-settled practice. Both use self-assigned kinds — check the registry for a
-collision before you depend on either.
+All three normative specs are proposals with real failure modes behind them,
+not settled practice. All three use self-assigned kinds — check the registry
+for a collision before you depend on one.
 
 ### Normative — implement against these
 
@@ -134,6 +134,31 @@ earlier of the two by a wide margin. Its privacy section is the part to
 read first: per-track receipts under a listener's own key are a public
 timestamped listening history, and "share my boosts" is not consent for it.
 
+**[pc20-playlists.md](pc20-playlists.md)** is one addressable event per music
+playlist, at kind 30333. A playlist that lives only on Nostr carries its songs.
+A playlist that is already a `musicL` RSS feed carries a pointer instead — the
+feed URL, the feed's GUID, a title and a cover — so the songs have one copy and
+the event is the signal that the feed changed:
+
+```json
+{
+  "kind": 30333,
+  "content": "",
+  "tags": [
+    ["d", "7c0e9a52-3f1d-4b8e-a6c2-91d4e0b7f315"],
+    ["title", "Songs for the drive"],
+    ["r", "https://example.com/feeds/playlists/7c0e9a52.xml"],
+    ["i", "podcast:guid:5d2f8b61-0c7a-5e93-b4d1-8a6e2f0c9b37"],
+    ["alt", "Music playlist: Songs for the drive"]
+  ]
+}
+```
+
+Anyone can sign an event that names any feed, so a reader trusts a pointer only
+when the feed's own channel names the key that signed it. No app writes the
+pointer yet. Its 10 reader vectors run the same way as the favorites ones:
+`node --test conformance/playlists.test.mjs`.
+
 ### Draft — under review, not yet normative
 
 **[pc20-boost-notes.md](pc20-boost-notes.md)** gives every boost one
@@ -158,6 +183,9 @@ why each rule is there.
 
 None of these defines wire format. They exist so the normative pair can stay
 short: the reasoning lives here rather than inside the spec.
+
+**[notes/pc20-playlists-rationale.md](notes/pc20-playlists-rationale.md)** is
+the playlist spec's companion, in the same role.
 
 **[notes/pc20-favorites-rationale.md](notes/pc20-favorites-rationale.md)** is
 the favorites spec's companion — why each rule exists, what was measured, and
@@ -186,5 +214,5 @@ only when it is written into the spec and its vectors.
 ## Working on this repo
 
 → **[CLAUDE.md](CLAUDE.md)**. `catalog/check-recipes.sh`,
-`catalog/check-drift.sh` and `node --test conformance/vectors.test.mjs` decide
-whether a change may land.
+`catalog/check-drift.sh`, `node --test conformance/vectors.test.mjs` and
+`node --test conformance/playlists.test.mjs` decide whether a change may land.
