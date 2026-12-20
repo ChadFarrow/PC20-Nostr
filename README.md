@@ -1,8 +1,8 @@
 # PC20-Nostr
 
 Working code from five live Podcasting 2.0 sites, packaged so you can drop a
-feature into your own app. Plus three draft specs for carrying Podcasting 2.0 data
-over Nostr.
+feature into your own app. Plus draft specs for carrying Podcasting 2.0 data over
+Nostr.
 
 New to the terms? → **[GLOSSARY.md](GLOSSARY.md)**
 
@@ -179,6 +179,12 @@ proposal for review, and Chad answered its five open questions on 2026-11-16.
 what eight repos write today, and
 [notes/pc20-boost-notes-rationale.md](notes/pc20-boost-notes-rationale.md)
 why each rule is there.
+
+**[pc20-clips.md](pc20-clips.md)** is one addressable event per podcast clip, at
+kind 35333: the episode by its two GUIDs, a start, an end, a title and a link to
+the clip's page. It holds no audio and no payment, and it is saved data that the
+maker can change or delete, not a post. No app writes it yet. The reasons are in
+[notes/pc20-clips-rationale.md](notes/pc20-clips-rationale.md).
 
 ### Background — not specs, do not implement against these
 

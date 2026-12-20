@@ -20,7 +20,7 @@ do not rewrite existing prose into STE.
 
 ## What this repo is
 
-A **reference repo with six parts**, none of which is an application.
+A **reference repo with seven parts**, none of which is an application.
 
 1. **The favorites spec.** `pc20-favorites.md` — an app-neutral format for
    sharing Podcasting 2.0 guids between apps over Nostr, as a single
@@ -130,7 +130,20 @@ A **reference repo with six parts**, none of which is an application.
    change to a rule adds a dated line with its reason to the `Changes` section
    at its end, in the same PR.
 
-One page sits outside those six. `pc20-favorites-feed-guid-migration.md` says
+7. **The clip draft.** `pc20-clips.md` — kind 35333, one addressable event per
+   podcast clip: the episode and its feed as two NIP-73 `i` tags, `start`,
+   `end`, `title` and an `r` link. Written 2026-12-20, a **draft for review**:
+   no app writes it yet, and Boost Me Bitch's alpha site is to be the first.
+   Rules in the spec, reasons in `notes/pc20-clips-rationale.md`, vectors in
+   prose only until the form settles. Chad decided that a clip is saved data
+   (replaceable), not a kind `1` post, and that a maker who hides their name
+   gets no event; do not reopen either without him. Its `i` tags are one
+   identifier each, unlike kinds 10333 and 32333, because "all clips of this
+   episode" needs the item at position 1. Its `k` tags are required, also on a
+   tombstone: nothing stops another app from using the number, and the `k` tag
+   keeps its events out of a query. Chad chose the number on 2026-12-20. A change to a rule adds a dated line to its `Changes` section.
+
+One page sits outside those seven. `pc20-favorites-feed-guid-migration.md` says
 what `stablekraft-app` and `boostmebitch` each have to change so an item entry
 carries the guid of its feed, read at `4722dd8` and `938f90d`. With the boost
 survey's "What each would change" list, it is one of two places here that tell

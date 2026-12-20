@@ -68,13 +68,14 @@ is relative to the repo root; prefix `raw_base` to fetch one.
 
 ## The specs
 
-Three draft specs live at the root:
+Four draft specs live at the root:
 [`pc20-favorites.md`](pc20-favorites.md) (kind 10333, sharing favorites
 between apps over Nostr),
 [`pc20-playlists.md`](pc20-playlists.md) (kind 32333, one event per music
-playlist: the songs, or a pointer to its RSS feed) and
-[`nip-value-playback-events.md`](nip-value-playback-events.md). Implement
-against those three only; the other documents explain them and define nothing.
+playlist: the songs, or a pointer to its RSS feed),
+[`nip-value-playback-events.md`](nip-value-playback-events.md) and
+[`pc20-clips.md`](pc20-clips.md) (kind 35333, one event per podcast clip;
+under review, so it can still change). Implement against those four only; the other documents explain them and define nothing.
 `conformance/` runs the favorites spec's 32 test vectors and the playlist
 spec's 10 reader vectors against your code.
 Terms: [`GLOSSARY.md`](GLOSSARY.md).
