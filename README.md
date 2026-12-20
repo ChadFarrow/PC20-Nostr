@@ -43,15 +43,15 @@ in one file. The code is MIT ([LICENSE](LICENSE)).
 
 ## The specs
 
-Six documents discuss the favorites format, and **only the two under
-Normative define anything an implementation has to match.** The other four are
-background: they record why a rule exists, how a decision was reached, what
-each app has to change, and what a review proposes, and an implementation
-written against them will not interoperate. If you are implementing, read the normative pair and stop there.
+**Only the three specs under Normative define anything an implementation has
+to match.** The documents under Background record why a rule exists, how a
+decision was reached, what each app has to change, and what a review proposes,
+and an implementation written against them will not interoperate. If you are
+implementing, read the normative spec you need and stop there.
 
-Both normative specs are proposals with real failure modes behind them, not
-settled practice. Both use self-assigned kinds — check the registry for a
-collision before you depend on either.
+All three normative specs are proposals with real failure modes behind them,
+not settled practice. All three use self-assigned kinds — check the registry
+for a collision before you depend on one.
 
 ### Normative — implement against these
 
@@ -91,14 +91,14 @@ only because nothing on this list is private; it is carried verbatim, never
 assumed.
 
 Adding it to a third? The spec is about 360 lines of rules; the reasons are in
-a separate note, and the 31 test vectors run against your own code:
+a separate note, and the 32 test vectors run against your own code:
 
 ```bash
 node --test conformance/vectors.test.mjs
 ```
 
 No dependencies and no build step — point the adapter at your merge and the
-same 31 run against it. → **[conformance/](conformance/)**. Both existing apps
+same 32 run against it. → **[conformance/](conformance/)**. Both existing apps
 found their defects by shipping instead; one of them logged fifteen, and the
 worst passed every check the other fourteen added.
 
@@ -133,6 +133,32 @@ One app implements the receipt kind, on a branch, unmerged — so it is the
 earlier of the two by a wide margin. Its privacy section is the part to
 read first: per-track receipts under a listener's own key are a public
 timestamped listening history, and "share my boosts" is not consent for it.
+
+**[pc20-playlists.md](pc20-playlists.md)** is one addressable event per music
+playlist, at kind 32333. A playlist that lives only on Nostr carries its songs.
+A playlist that is already a `musicL` RSS feed carries a pointer instead — the
+feed URL, the feed's GUID, a title and a cover — so the songs have one copy and
+the event is the signal that the feed changed:
+
+```json
+{
+  "kind": 32333,
+  "content": "",
+  "tags": [
+    ["d", "7c0e9a52-3f1d-4b8e-a6c2-91d4e0b7f315"],
+    ["title", "Songs for the drive"],
+    ["r", "https://example.com/feeds/playlists/7c0e9a52.xml"],
+    ["i", "podcast:guid:5d2f8b61-0c7a-5e93-b4d1-8a6e2f0c9b37"],
+    ["alt", "Music playlist: Songs for the drive"]
+  ]
+}
+```
+
+Anyone can sign an event that names any feed, so a reader trusts a pointer only
+when the feed's own channel names the key that signed it. Boost Me
+Bitch writes the pointer on its alpha site, and one is
+[on public relays](pc20-playlists.md#a-live-example) to read. Its 10 reader vectors run the same way as the favorites ones:
+`node --test conformance/playlists.test.mjs`.
 
 ### Draft — under review, not yet normative
 
@@ -173,6 +199,9 @@ rule is there, and why a queue is not a playlist.
 None of these defines wire format. They exist so the normative pair can stay
 short: the reasoning lives here rather than inside the spec.
 
+**[notes/pc20-playlists-rationale.md](notes/pc20-playlists-rationale.md)** is
+the playlist spec's companion, in the same role.
+
 **[notes/pc20-favorites-rationale.md](notes/pc20-favorites-rationale.md)** is
 the favorites spec's companion — why each rule exists, what was measured, and
 what was considered and rejected. The spec links into it with a `(why)` beside
@@ -200,5 +229,5 @@ only when it is written into the spec and its vectors.
 ## Working on this repo
 
 → **[CLAUDE.md](CLAUDE.md)**. `catalog/check-recipes.sh`,
-`catalog/check-drift.sh` and `node --test conformance/vectors.test.mjs` decide
-whether a change may land.
+`catalog/check-drift.sh`, `node --test conformance/vectors.test.mjs` and
+`node --test conformance/playlists.test.mjs` decide whether a change may land.

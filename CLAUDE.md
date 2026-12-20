@@ -20,7 +20,7 @@ do not rewrite existing prose into STE.
 
 ## What this repo is
 
-A **reference repo with six parts**, none of which is an application.
+A **reference repo with seven parts**, none of which is an application.
 
 1. **The favorites spec.** `pc20-favorites.md` — an app-neutral format for
    sharing Podcasting 2.0 guids between apps over Nostr, as a single
@@ -42,7 +42,7 @@ A **reference repo with six parts**, none of which is an application.
    | file | holds | normative |
    |---|---|---|
    | `pc20-favorites.md` | the rules, roughly one line each | yes |
-   | `conformance/vectors.md` | the 31 vectors, stated as behaviors | yes |
+   | `conformance/vectors.md` | the 32 vectors, stated as behaviors | yes |
    | `notes/pc20-favorites-rationale.md` | why each rule exists, what was measured, what was rejected | no |
 
    The spec links a rule to its reason with a `(why)` and to its vector by
@@ -68,11 +68,11 @@ A **reference repo with six parts**, none of which is an application.
    `claude/new-relay-type-draft-6osmum`. Read its privacy section first.
    Per-track receipts under a listener's own key are a public timestamped
    listening history, and "share my boosts" is not consent for that.
-3. **The conformance suite.** `conformance/` — the favorites spec's 31 test
+3. **The conformance suite.** `conformance/` — the favorites spec's 32 test
    vectors, executable. `node --test conformance/vectors.test.mjs` (name the
    file, not the directory: `node --test conformance/` fails to resolve on
    Node 22). Zero dependencies, no build step. An implementer points the
-   adapter at their own merge and runs the same 31. The reference under
+   adapter at their own merge and runs the same 32. The reference under
    `conformance/reference/` is **authored** — it has never served traffic, and
    it is there so the assertions have something to run against.
 4. **The catalog.** `catalog/` — working features from ChadFarrow's
@@ -101,7 +101,35 @@ A **reference repo with six parts**, none of which is an application.
    because it must name bots and tools that are not live sites, and
    `check-recipes.sh` step 8 refuses two of those names in the catalog.
    Its vectors are prose until the wording is approved.
-6. **The Up Next queue draft.** `pc20-queue.md` — one private replaceable
+6. **The playlist spec.** `pc20-playlists.md` — kind 32333, one addressable
+   event per music playlist, in two forms: the songs form (a Nostr-only
+   playlist, songs as favorites item entries) and the pointer form (`r` = a
+   `musicL` feed, `["i","podcast:guid:<G>"]` = its GUID, no songs; the feed
+   is the playlist). Written 2026-12-16 as PR 0 of the boostmebitch plan
+   "playlist directory and the Nostr update signal", from Chad's nine answers
+   that day; the rationale names each answer — do not reopen one without him.
+   It follows the favorites split: rules in the spec, reasons in
+   `notes/pc20-playlists-rationale.md`, and its own 10 **reader** vectors in
+   `conformance/playlists.md`, run by
+   `node --test conformance/playlists.test.mjs` against
+   `conformance/reference/playlists.mjs` (adapter:
+   `PC20_PLAYLISTS_ADAPTER`). They are numbered apart from the favorites 32;
+   never fold them into that count. The trust rule is the load-bearing part:
+   a pointer counts only when the feed's channel-level
+   `<podcast:txt purpose="npub|nostr">` names the signing key AND the feed's
+   `<podcast:guid>` equals the `i` GUID (compared case-blind, Chad,
+   2026-12-16) AND the medium is exactly `musicL`. The
+   kind was 30333 until 2026-12-20; Chad moved it, because an open registry
+   pull request claims 30333 and unrelated apps fill it on the relays. **Before
+   you call a kind number free, read the registry's open pull requests and ask
+   the relays, not only the registry file.** As of 2026-12-20 one app writes
+   32333: boostmebitch, on alpha only (`cf7f56c3`), behind switches that are off
+   on its live sites. The spec's "A live example" is Chad's own playlist on
+   public relays; if its event or feed goes away, replace or remove that section.
+   **Other app makers have the link to this spec** (Chad, 2026-12-20), so a
+   change to a rule adds a dated line with its reason to the `Changes` section
+   at its end, in the same PR.
+7. **The Up Next queue draft.** `pc20-queue.md` — one private replaceable
    event at kind `10334` that holds a user's play queue, so one app can add
    an episode and another can play it. Reed asked for it (boostmebitch#523);
    it was asked for as adding on onlyboosts.social and playing in
@@ -114,11 +142,12 @@ A **reference repo with six parts**, none of which is an application.
    (carry) by reference and replaces its baseline with a per-device log of
    changes plus a `previous` tag; read
    `notes/pc20-queue-rationale.md#previous` before touching either. Reed has
-   not yet chosen between that design and add-request events. Its 29 vectors
+   not yet chosen between that design and add-request events; Chad will try
+   either if Reed wants it (2026-12-20). Its 29 vectors
    are prose until the format is approved. Test events go only to the
    sandbox test relay with throwaway keys, never to public relays.
 
-One page sits outside those six. `pc20-favorites-feed-guid-migration.md` says
+One page sits outside those seven. `pc20-favorites-feed-guid-migration.md` says
 what `stablekraft-app` and `boostmebitch` each have to change so an item entry
 carries the guid of its feed, read at `4722dd8` and `938f90d`. With the boost
 survey's "What each would change" list and the queue rationale's "Who would
@@ -273,6 +302,7 @@ stricter than vector 25, stage 3 of the feed-guid migration is deliberately
 unshipped (26), and vector 27's "a writer may not claim an entry it carries"
 contradicts the adopt-what-you-render model `adapter.d.ts` documents by name.
 That last one is a question for this repo, not a defect over there.
+At `295678dc` (2026-12-05) it scores 29 of the 32, red on the same three.
 
 `stablekraft-app` was NOT checked. It is not cloned on the machine this was
 written on and it is outside that session's repository scope, so nothing here
@@ -499,7 +529,7 @@ and read the other one.
   implementer learns the expensive way.
 - **A vector that no mutation can kill is not a vector.** Before adding one,
   break the reference on purpose and confirm yours is what fails.
-  `conformance/README.md` carries the matrix; every one of the 31 is killed by
+  `conformance/README.md` carries the matrix; every one of the 32 is killed by
   at least one mutation, and the first two rows of that table are the defects
   that actually reached production on 2026-08-25.
 - **The feed-guid migration has shipped data behind it, unlike the marker.**
@@ -513,8 +543,8 @@ and read the other one.
   `podcast:guid:F` at position 1 and turns one saved episode into a favorite
   of the whole show.
 - **Every kind here is self-assigned, not NIP-allocated**: 10333 for
-  favorites, 3369 / 33369 / 23369 for playback events. Say so wherever it
-  matters, and keep the collision cost stated: relay filters are
+  favorites, 32333 for playlists, 3369 / 33369 / 23369 for playback events.
+  Say so wherever it matters, and keep the collision cost stated: relay filters are
   kind-scoped, so a later NIP landing on the same number would put two
   unrelated event types into every query either app makes.
 

@@ -1,7 +1,10 @@
 # Cross-app Up Next Queue on Nostr
 
-`draft` — written 2026-12-05 for review by Chad and Reed. **No app writes
-this yet.** The kind is self-assigned.
+`draft` — written 2026-12-05 for review by Chad and Reed, brought up to date
+2026-12-20. **No app writes this yet.** The kind is self-assigned. One question
+is open for Reed: every app writes the queue (this document), or onlyboosts
+sends an "add" event that Boost Me Bitch folds in.
+([open questions](notes/pc20-queue-rationale.md#open-questions))
 
 Find an episode or a song in one Podcasting 2.0 app, add it to your queue, and
 play it from that queue in another app. One private list, one event, at kind
@@ -137,6 +140,10 @@ device; no two writers' logs need to agree.
 ([why](notes/pc20-queue-rationale.md#replay))
 
 ### The cycle
+
+**A tap changes the queue on the device at once.** Put the change on screen
+and in the log; the cycle runs behind it. Never make the user wait for a
+relay or a signer. ([why](notes/pc20-queue-rationale.md#history))
 
 Run it after a change (SHOULD wait about 3 seconds after the last one), on
 load, when the app comes back into view, and when a subscription delivers a

@@ -3,12 +3,12 @@
 A page that takes a podcast RSS feed URL and reports which Podcasting 2.0
 namespace tags it uses, which are missing, and which are malformed.
 
-It checks twenty tags: `podcast:guid`, `podcast:medium`, `podcast:value`,
+It checks nineteen tags: `podcast:guid`, `podcast:medium`, `podcast:value`,
 `podcast:person`, `podcast:location`, `podcast:license`, `podcast:funding`,
 `podcast:transcript`, `podcast:chapters`, `podcast:soundbite`,
 `podcast:season`, `podcast:episode`, `podcast:trailer`, `podcast:locked`,
 `podcast:alternateEnclosure`, `podcast:socialInteract`, `podcast:liveItem`,
-`podcast:remoteItem`, `podcast:updateFrequency` and `podcast:payment`.
+`podcast:remoteItem` and `podcast:updateFrequency`.
 
 **Running at** <https://itdv.podtards.com/feed-validator> (DoerfelVerse —
 Music & Podcast Hub).
@@ -24,7 +24,7 @@ constants to rename — this is the cleanest thing in the catalog to lift.
 |---|---|
 | `files/page.tsx` | `app/feed-validator/page.tsx` |
 
-707 lines. Its only import is `useState` from React.
+703 lines. Its only import is `useState` from React.
 
 ## What you need
 
@@ -65,6 +65,11 @@ syntactically Podcasting 2.0", not "this feed works".
 
 ## Provenance
 
-Taken byte-identical from `ITDV-Lightning` at `origin/main` `4bc69b2`,
+Taken byte-identical from `ITDV-Lightning` at `origin/main` `98b1882`,
 `app/feed-validator/page.tsx`. Run `../../check-drift.sh` to confirm it still
-matches.
+matches. Its tag list was checked against the Podcasting 2.0 namespace,
+[`docs/1.0.md`](https://github.com/Podcastindex-org/podcast-namespace/blob/d4036dc/docs/1.0.md)
+at `d4036dc`: every `podcast:` name in it is a namespace tag, and an
+`item/podcast:` row names only a tag that can sit inside an `<item>`. The site
+checks that list with `scripts/check-feed-validator.ts`; this catalog ships
+the page only.

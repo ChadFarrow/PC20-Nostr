@@ -32,6 +32,28 @@ Reed raised it again on 2026-12-05, and Chad settled three questions the same
 day: the queue is **private**, its item tag is **item first**, and its kind is
 **10334**. Each section below that one of them settled says so.
 
+On 2026-12-20 Chad said how he sees it (dictated to the dispatcher, trimmed
+as he said it):
+
+> "I'm not really interested in doing, but Reed seems to want it. So if he
+> kind of thinks it's a good idea, I'm willing to try it out ... his idea was
+> to be on OnlyBoosts, find something you want to listen to, hit add to
+> queue, and then you go to Boost Me Bitch, and it sees that and updates it
+> ... when you hit add to queue ... that's kind of like on your device and it
+> adds it real quick ... So maybe that's like a background thing ... You can
+> be on OnlyBoosts, clicking stuff, and it just kind of gets added, and then
+> when you go to Boost Me Bitch, it pulls that in and loads your queue, and
+> then it can just kind of be passed back and forth ... add some overwrite
+> protections like we do with the favorites, where you ... make sure it's the
+> new one ... before you write over it."
+
+Each part of that was already a rule, but one: the tap changes the queue on the
+device at once, and the publish runs behind it
+([The cycle](../pc20-queue.md#the-cycle), its first rule). "Loads your queue"
+when you go to the other app is the read on load and on coming back into view;
+"make sure it's the new one before you write over it" is the trusted read of
+step 1, the stale-read stop of step 2 and the check of step 8.
+
 ## A blind publish deletes what the other apps added
 <a id="blind-publish"></a>
 
@@ -44,8 +66,9 @@ that plays — so two writers working from the same read is not an edge case.
 ## A queue is not a playlist
 <a id="not-a-playlist"></a>
 
-A NIP-51 list format for RSS playlists that travel between apps has been
-suggested. No draft of it exists yet. A queue is
+A playlist format now exists here:
+[pc20-playlists.md](../pc20-playlists.md), kind `32333`, one addressable event
+per playlist (merged 2026-12-16, moved from `30333` on 2026-12-20). A queue is
 an ordered list of items, which is close to a playlist, so the question is
 whether one format serves both. **The item tag can be shared. The kind should
 not be.** Three facts decide it:
@@ -402,9 +425,20 @@ confirmed. Its signing still uses the device clock for favorites
 (`favorites-sync.js`, the `created_at` line).
 
 ## Open questions
+<a id="open-questions"></a>
 
-- **Design A or B** for onlyboosts — Reed's call.
+- **Design A or B** — Reed's call. **A** (this spec): every app reads the one
+  queue, adds to it, and writes it back. **B**: onlyboosts writes a small
+  "add this episode" event, and Boost Me Bitch folds it into the queue the next
+  time it runs; only Boost Me Bitch writes the queue. A shows an add in Boost
+  Me Bitch at once; B means onlyboosts can never damage the queue, but needs a
+  second kind and an expiry. Chad will try either if Reed wants it
+  (2026-12-20). See [design B](#rejected).
 - **One default relay set** for both apps, beyond NIP-65.
 - **How Boost Me Bitch shows an add that arrives while it plays.**
-- **Whether a future RSS playlist format uses the same item tag.** If it does,
-  the two can share a parser.
+- **Whether the playlist spec uses the same item tag.** As of 2026-12-20 it
+  does not: a song in [pc20-playlists.md](../pc20-playlists.md#songs) is the
+  favorites item entry, feed first
+  (`["i","podcast:guid:F","podcast:item:guid:X"]`). The queue's item-first tag
+  is Chad's decision of 2026-12-05. If the two come to match, they can share a
+  parser.

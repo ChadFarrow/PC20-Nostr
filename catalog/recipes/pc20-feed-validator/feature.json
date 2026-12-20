@@ -1,13 +1,13 @@
 {
   "name": "pc20-feed-validator",
   "tier": "drop-in",
-  "summary": "A page that checks a podcast RSS feed against twenty Podcasting 2.0 namespace tags and reports what is present, missing or malformed.",
+  "summary": "A page that checks a podcast RSS feed against nineteen Podcasting 2.0 namespace tags and reports what is present, missing or malformed.",
   "live_at": "https://itdv.podtards.com/feed-validator",
   "live_title": "DoerfelVerse - Music & Podcast Hub",
   "source": {
     "repo": "ITDV-Lightning",
     "ref": "origin/main",
-    "sha": "4bc69b2",
+    "sha": "98b1882",
     "paths": ["app/feed-validator/page.tsx"]
   },
   "files": [
