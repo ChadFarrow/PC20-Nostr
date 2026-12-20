@@ -101,7 +101,7 @@ A **reference repo with six parts**, none of which is an application.
    because it must name bots and tools that are not live sites, and
    `check-recipes.sh` step 8 refuses two of those names in the catalog.
    Its vectors are prose until the wording is approved.
-6. **The playlist spec.** `pc20-playlists.md` — kind 30333, one addressable
+6. **The playlist spec.** `pc20-playlists.md` — kind 32333, one addressable
    event per music playlist, in two forms: the songs form (a Nostr-only
    playlist, songs as favorites item entries) and the pointer form (`r` = a
    `musicL` feed, `["i","podcast:guid:<G>"]` = its GUID, no songs; the feed
@@ -118,10 +118,15 @@ A **reference repo with six parts**, none of which is an application.
    a pointer counts only when the feed's channel-level
    `<podcast:txt purpose="npub|nostr">` names the signing key AND the feed's
    `<podcast:guid>` equals the `i` GUID (compared case-blind, Chad,
-   2026-12-16) AND the medium is exactly `musicL`. As of
-   2026-12-16 no app writes the pointer form; boostmebitch writes the songs
-   form plus `r` on alpha only (`ui-batch` at `4aad7eed`), and the spec reads
-   that copy as an untrusted pointer.
+   2026-12-16) AND the medium is exactly `musicL`. The
+   kind was 30333 until 2026-12-20; Chad moved it, because an open registry
+   pull request claims 30333 and unrelated apps fill it on the relays. **Before
+   you call a kind number free, read the registry's open pull requests and ask
+   the relays, not only the registry file.** As of 2026-12-20 no app writes
+   32333; boostmebitch writes the old 30333 on alpha only (`c76aebfc`).
+   **Other app makers have the link to this spec** (Chad, 2026-12-20), so a
+   change to a rule adds a dated line with its reason to the `Changes` section
+   at its end, in the same PR.
 
 One page sits outside those six. `pc20-favorites-feed-guid-migration.md` says
 what `stablekraft-app` and `boostmebitch` each have to change so an item entry
@@ -519,7 +524,7 @@ and read the other one.
   `podcast:guid:F` at position 1 and turns one saved episode into a favorite
   of the whole show.
 - **Every kind here is self-assigned, not NIP-allocated**: 10333 for
-  favorites, 30333 for playlists, 3369 / 33369 / 23369 for playback events.
+  favorites, 32333 for playlists, 3369 / 33369 / 23369 for playback events.
   Say so wherever it matters, and keep the collision cost stated: relay filters are
   kind-scoped, so a later NIP landing on the same number would put two
   unrelated event types into every query either app makes.

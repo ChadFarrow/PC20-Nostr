@@ -135,14 +135,14 @@ read first: per-track receipts under a listener's own key are a public
 timestamped listening history, and "share my boosts" is not consent for it.
 
 **[pc20-playlists.md](pc20-playlists.md)** is one addressable event per music
-playlist, at kind 30333. A playlist that lives only on Nostr carries its songs.
+playlist, at kind 32333. A playlist that lives only on Nostr carries its songs.
 A playlist that is already a `musicL` RSS feed carries a pointer instead — the
 feed URL, the feed's GUID, a title and a cover — so the songs have one copy and
 the event is the signal that the feed changed:
 
 ```json
 {
-  "kind": 30333,
+  "kind": 32333,
   "content": "",
   "tags": [
     ["d", "7c0e9a52-3f1d-4b8e-a6c2-91d4e0b7f315"],

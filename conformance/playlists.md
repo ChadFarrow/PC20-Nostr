@@ -1,6 +1,6 @@
 # The 10 playlist vectors
 
-Behaviors a conforming reader of kind `30333` must pin, stated so they can be
+Behaviors a conforming reader of kind `32333` must pin, stated so they can be
 written against any test runner. They are executable in
 [`playlists.test.mjs`](playlists.test.mjs):
 

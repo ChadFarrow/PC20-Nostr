@@ -1,11 +1,11 @@
-// Reference reader for kind 30333 (pc20-playlists.md).
+// Reference reader for kind 32333 (pc20-playlists.md).
 //
 // AUTHORED, NOT EXTRACTED. No app runs this file. It exists so the vectors in
 // ../playlists.test.mjs have something to run against, and so a stranger can
 // read one complete reader. Pure: no relay, no signer, no clock, no network.
 // A feed reaches it as data ({status, body}), fetched by the caller.
 
-export const KIND = 30333;
+export const KIND = 32333;
 
 const SHOW = 'podcast:guid:';
 const ITEM = 'podcast:item:guid:';
