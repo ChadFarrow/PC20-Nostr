@@ -49,7 +49,7 @@ const GUID = '5d2f8b61-0c7a-5e93-b4d1-8a6e2f0c9b37';
 const VICTIM_GUID = '0f9e8d7c-6b5a-5493-8271-605f4e3d2c1b';
 const FEED = 'https://example.com/feeds/playlists/7c0e9a52.xml';
 const D = '7c0e9a52-3f1d-4b8e-a6c2-91d4e0b7f315';
-const ADDR = `30333:${MAKER}:${D}`;
+const ADDR = `32333:${MAKER}:${D}`;
 const ID = (n) => n.toString(16).padStart(64, '0');
 
 const S1 = ['i', 'podcast:guid:917393e3-1b1e-5cef-ace4-edaa54e1f810', 'podcast:item:guid:cc59b81e-28a0-4e55-a457-54285c06830a'];
@@ -57,7 +57,7 @@ const S2 = ['i', 'podcast:guid:bfd4d7c4-eec0-5f6b-90b0-c1eae84b2392', 'podcast:i
 const S3 = ['i', `podcast:guid:${GUID}`, 'podcast:item:guid:3c4d5e6f-7081-4293-a4b5-c6d7e8f90a1b'];
 
 function ev({ pubkey = MAKER, d = D, created_at = 1_765_000_000, id = ID(1), tags }) {
-  return { kind: 30333, pubkey, created_at, id, tags: [['d', d], ...tags], content: '' };
+  return { kind: 32333, pubkey, created_at, id, tags: [['d', d], ...tags], content: '' };
 }
 const pointer = (o = {}) => ev({
   ...o,
@@ -116,7 +116,7 @@ test('2. A songs event: the pair is the song, tag order is play order', () => {
   ]);
   // No title, or no d: refused.
   assert.equal(classify(songsEvent({ tags: [S1, S2] })).form, 'refused');
-  assert.equal(classify({ kind: 30333, pubkey: MAKER, created_at: 1, id: ID(1), tags: [['title', 'X'], S1], content: '' }).form, 'refused');
+  assert.equal(classify({ kind: 32333, pubkey: MAKER, created_at: 1, id: ID(1), tags: [['title', 'X'], S1], content: '' }).form, 'refused');
   // Only orphan two-element items: no song, refused.
   assert.equal(classify(songsEvent({ tags: [['title', 'X'], ['i', 'podcast:item:guid:a'], ['i', 'podcast:item:guid:b']] })).form, 'refused');
 });
@@ -133,7 +133,7 @@ test('3. A tombstone, a kind 5 and a 410 each read as deleted', () => {
   assert.equal(isDeleted(live, [k5(1_765_000_000)]), true);
   assert.equal(isDeleted(live, [k5(1_764_999_999)]), false);
   assert.equal(isDeleted(live, [k5(1_765_000_001, OTHER)]), false, 'a kind 5 from another key deletes nothing');
-  assert.equal(isDeleted(live, [k5(1_765_000_001, MAKER, `30333:${MAKER}:other`)]), false);
+  assert.equal(isDeleted(live, [k5(1_765_000_001, MAKER, `32333:${MAKER}:other`)]), false);
   assert.equal(isDeleted(live, []), false);
   // A feed that answers 410 is deleted, with no delete event at all.
   assert.equal(trust(live, { status: 410, body: '' }), 'deleted');

@@ -71,7 +71,7 @@ is relative to the repo root; prefix `raw_base` to fetch one.
 Three draft specs live at the root:
 [`pc20-favorites.md`](pc20-favorites.md) (kind 10333, sharing favorites
 between apps over Nostr),
-[`pc20-playlists.md`](pc20-playlists.md) (kind 30333, one event per music
+[`pc20-playlists.md`](pc20-playlists.md) (kind 32333, one event per music
 playlist: the songs, or a pointer to its RSS feed) and
 [`nip-value-playback-events.md`](nip-value-playback-events.md). Implement
 against those three only; the other documents explain them and define nothing.

@@ -1,7 +1,7 @@
 # Conformance suite
 
 > **Two suites live here.** This page is the favorites suite. The playlist
-> spec ([`../pc20-playlists.md`](../pc20-playlists.md), kind 30333) has its own
+> spec ([`../pc20-playlists.md`](../pc20-playlists.md), kind 32333) has its own
 > 10 reader vectors, adapter and mutation matrix in
 > [`playlists.md`](playlists.md): `node --test conformance/playlists.test.mjs`.
 

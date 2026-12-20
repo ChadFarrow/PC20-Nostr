@@ -1,5 +1,5 @@
 /**
- * The contract `playlists.test.mjs` drives: a reader of kind 30333
+ * The contract `playlists.test.mjs` drives: a reader of kind 32333
  * (pc20-playlists.md). Five pure functions. A feed reaches `trust` as data,
  * so the suite needs no relay, no signer, no clock and no network.
  *
@@ -25,7 +25,7 @@ export interface Song {
 export interface Classified {
   /** Exactly one, in this order: tombstone, pointer, songs; anything else is refused. */
   form: 'tombstone' | 'pointer' | 'songs' | 'refused';
-  /** `30333:<pubkey>:<d>`, or null when the event has no `d`. */
+  /** `32333:<pubkey>:<d>`, or null when the event has no `d`. */
   address: string | null;
   title: string;
   /** In tag order, each pair once. Always empty for a pointer, even when it carries song tags. */
