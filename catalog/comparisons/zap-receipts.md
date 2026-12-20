@@ -8,7 +8,7 @@ zap request, then pull out amount, sender and the event or address zapped.
 
 | Site | Repo | Path | State | Read at |
 |---|---|---|---|---|
-| DoerfelVerse | `ITDV-Lightning` | `lib/zap-receipt-service.ts` | **shipped**, 407 lines | `4bc69b2` |
+| DoerfelVerse | `ITDV-Lightning` | `lib/zap-receipt-service.ts` | **shipped**, 407 lines | `27ab430` |
 | Project StableKraft | `stablekraft-app` | `lib/nostr/zaps.ts` | **broken — do not use** | `db2eb22f` |
 
 Shipped as
