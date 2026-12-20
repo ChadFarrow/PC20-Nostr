@@ -12,8 +12,13 @@ and `2e333c04` (`main`): the design
 `docs/superpowers/specs/2026-12-14-nostr-only-playlists-design.md`, the event
 module `lib/nostr/playlist-event.ts`, and the feed writer
 `lib/community/feed-doc.ts`. Chad's answers to the nine questions of the plan
-"playlist directory and the Nostr update signal", 2026-12-16. No app writes the
-pointer form yet, so nothing below was measured on a pointer in production.
+"playlist directory and the Nostr update signal", 2026-12-16. No app wrote the
+pointer form then, so nothing below was measured on a pointer in production.
+**Since 2026-12-20** Boost Me Bitch writes it on its alpha site
+(`boostmebitch@b100184f`), and one event, the spec's
+[live example](../pc20-playlists.md#a-live-example), was read back from four
+relays and is trusted against its feed. That is one maker and one playlist, not
+a measurement of the format at any scale.
 
 ---
 
@@ -24,8 +29,10 @@ This format began, at kind `30333`, as a Nostr-only playlist: one signed event
 that is the whole playlist, with no server and no feed (Boost Me Bitch design,
 2026-12-14). Then the same design added a "Nostr copy" of every RSS playlist
 that an account saves: every song as an `i` tag, plus an `r` tag naming the
-feed. That copy runs on Boost Me Bitch's alpha site only, behind
-`NEXT_PUBLIC_NOSTR_PLAYLISTS`.
+feed. That copy ran on Boost Me Bitch's alpha site only, behind
+`NEXT_PUBLIC_NOSTR_PLAYLISTS`, until the pointer replaced it there on 2026-12-20.
+A copy that is still on a relay has an `r` tag and no feed-GUID `i` tag, so a
+reader takes it as a pointer and refuses it until its maker saves again.
 
 The copy has three costs:
 
@@ -124,10 +131,11 @@ show a list that may be older than the feed it points at, and the
 spec's rule is that the feed wins. So an event with `r` is a pointer, whatever
 else it holds, and its song tags are not read. An alpha copy has no
 `["i", "podcast:guid:<G>"]` tag, so it fails [trust](#trust) and no reader
-shows it. That costs nothing outside alpha, and those copies are at the old
+shows it. That costs nothing outside alpha. Most of those copies are at the old
 kind `30333`, so a reader of `32333` does not get them
-([The kind number](#kind-choice)). The rule stays for any writer that sends
-both.
+([The kind number](#kind-choice)); alpha wrote some at `32333` for a few hours
+on 2026-12-20, and a reader refuses those. The rule stays for any writer that
+sends both.
 
 A tombstone is checked first, before `r`, so that a delete that still carries
 an old `r` or old songs is a delete.

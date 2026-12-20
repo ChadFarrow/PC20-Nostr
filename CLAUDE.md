@@ -122,8 +122,10 @@ A **reference repo with six parts**, none of which is an application.
    kind was 30333 until 2026-12-20; Chad moved it, because an open registry
    pull request claims 30333 and unrelated apps fill it on the relays. **Before
    you call a kind number free, read the registry's open pull requests and ask
-   the relays, not only the registry file.** As of 2026-12-20 no app writes
-   32333; boostmebitch writes the old 30333 on alpha only (`c76aebfc`).
+   the relays, not only the registry file.** As of 2026-12-20 one app writes
+   32333: boostmebitch, on alpha only (`cf7f56c3`), behind switches that are off
+   on its live sites. The spec's "A live example" is Chad's own playlist on
+   public relays; if its event or feed goes away, replace or remove that section.
    **Other app makers have the link to this spec** (Chad, 2026-12-20), so a
    change to a rule adds a dated line with its reason to the `Changes` section
    at its end, in the same PR.

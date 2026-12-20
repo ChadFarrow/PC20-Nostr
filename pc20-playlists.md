@@ -24,11 +24,11 @@ node --test conformance/playlists.test.mjs
 **This is a draft, and it changes.** [Changes](#changes) lists each change with
 its date and its reason.
 
-**State of play, 2026-12-20.** No app writes kind `32333` yet. Until that day
-this document used kind `30333`, and Boost Me Bitch still writes that number, on
-its alpha site only and behind a switch (`boostmebitch@c76aebfc`, branch
-`alpha`). A reader of this document does not ask for `30333`, so it does not see
-those events.
+**State of play, 2026-12-20.** One app writes kind `32333`: Boost Me Bitch, on
+its alpha site only and behind switches that are off on its live sites
+(`boostmebitch@cf7f56c3`, branch `alpha`). It writes both forms, and
+[a live pointer](#a-live-example) is on public relays. Until that day this
+document used kind `30333`; a reader does not ask for that number.
 
 ## The event
 
@@ -60,6 +60,23 @@ A pointer:
   "content": ""
 }
 ```
+
+### A live example
+
+"I hate christmas music", a 10-song playlist by ChadF, is a real pointer to test
+a reader against. The event was read back from four public relays on 2026-12-20
+(`relay.primal.net`, `nos.lol`, `relay.ditto.pub`, `chadf.nostr1.com`), and the
+[reference reader](conformance/reference/playlists.mjs) trusts it against its
+live feed.
+
+- **Event:**
+  `naddr1qvzqqqr7f5pzpauj9g9dk0aymkj7aj4x9ahhaes4nal4tcyqxe5xc68qswpvx3ugqyt8wumn8ghj7un9d3shjtnswf5k6ctv9ehx2aqqy3jkgcmzx3jnwvfdvsmnjc3dxsmnwvfdvgengwfdvs6nwcfcxs6ryetxv9nq0p0968`
+- **Feed:**
+  <https://www.boostmebuddy.com/feeds/playlists/edcb4e71-d79b-4771-b349-d57a8442efaf.xml>
+- **Feed GUID:** `15d51822-b75a-580c-9983-611e5fdab207`
+
+Its maker may change or delete it. The [vectors](conformance/playlists.md)
+decide what a reader must do, not this event.
 
 A songs event:
 
@@ -291,6 +308,10 @@ feed GUID too: **a `#i` match is not a pointer** until
 
 Newest first. A change to a rule gets a line here, with its reason.
 
+- **2026-12-20: a live example, and the first writer.** No rule changed. An
+  implementer had only made-up events to read; now there is
+  [a real pointer](#a-live-example) on public relays, with a feed that answers
+  for its key.
 - **2026-12-20: the kind is `32333`, not `30333`.** An open pull request in the
   kind registry has claimed `30333` for another use since April 2026, and
   unrelated apps already publish events at it, so a search for playlists
