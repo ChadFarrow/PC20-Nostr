@@ -95,6 +95,47 @@ tags would show there as a playlist of 0 tracks. That design read zaptrax's
 code and did not run it, and this repo did not re-read it. A new
 kind shows another app nothing rather than a broken playlist.
 
+## The order inside a song tag
+<a id="song-order"></a>
+
+Until 2026-12-21 a song had one form, the feed-first item entry of the favorites
+list. On that day Chad chose item-first for playlists, as he had for favorites
+two days before
+([PR 59](https://github.com/ChadFarrow/PC20-Nostr/pull/59), not merged then).
+The tag is the same in both formats, so one parser reads both.
+
+**Why item-first.** NIP-73 puts an identifier at position 1 and its URL hint at
+position 2. Feed-first puts the item where that hint belongs, which costs two
+things:
+
+- **A general NIP-73 reader resolves position 1,** so it shows the album where
+  the playlist holds one song of it.
+- **A relay indexes position 1 only.** Feed-first answers "which playlists hold
+  something from this album" and cannot answer "which playlists hold this song".
+  Item-first is the reverse. A playlist is a list of songs, so the second
+  question is the useful one.
+
+The feed stays in the tag, at position 3, because an item guid is unique only
+inside its feed. NIP-73 defines no position 3; a reader that knows only NIP-73
+ignores it. Position 2 is `""` because an app looks the song up by its guids, and
+a URL there goes stale.
+
+**Why readers go first.** An app that reads only feed-first sees no song in an
+item-first event, so it refuses the playlist; in a mixed list it drops some songs
+and says nothing. No order of writing avoids that, only the order of shipping.
+At `boostmebitch@393d505f` (branch `ui-batch`, read 2026-12-21), the one app
+that writes this kind, the code that opens a playlist (`songFromTag`) reads both
+orders, and the code that classifies an event (`classifyPlaylist`) reads
+feed-first only: it passes every vector but 11. Moving is cheap now, because no
+live site writes the songs form.
+
+**Why only the event.** Chad limited the new order to the Nostr event the same
+day. A `musicL` feed names a song with the two attributes of
+`<podcast:remoteItem>`, and attributes have names and no order. An app's
+database and its exports are its own.
+
+The change is about 3 bytes a song (the `""`), so the [size](#size) limits stand.
+
 ## No payee in the event
 <a id="no-payee"></a>
 

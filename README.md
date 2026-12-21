@@ -157,7 +157,7 @@ the event is the signal that the feed changed:
 Anyone can sign an event that names any feed, so a reader trusts a pointer only
 when the feed's own channel names the key that signed it. Boost Me
 Bitch writes the pointer on its alpha site, and one is
-[on public relays](pc20-playlists.md#a-live-example) to read. Its 10 reader vectors run the same way as the favorites ones:
+[on public relays](pc20-playlists.md#a-live-example) to read. Its 12 reader vectors run the same way as the favorites ones:
 `node --test conformance/playlists.test.mjs`.
 
 ### Draft — under review, not yet normative
