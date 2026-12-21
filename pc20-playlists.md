@@ -105,7 +105,8 @@ A songs event:
 | `["description", <text>]` | both | one paragraph. Optional |
 | `["r", <https URL>]` | pointer | the `musicL` feed that is the playlist. Required in a pointer |
 | `["i", "podcast:guid:<G>"]` | pointer | the feed's `<podcast:guid>` in lowercase, exactly two elements. Required in a pointer |
-| `["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` | songs | one song. Tag order is play order |
+| `["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` | songs | one song, feed-first: the order a writer writes. Tag order is play order |
+| `["i", "podcast:item:guid:<X>", "", "podcast:guid:<F>"]` | songs | the same song, item-first: read it, do not write it yet ([Songs](#songs)) |
 | `["deleted", "1"]` | tombstone | this playlist is deleted ([Delete](#delete)) |
 | `["client", <name>]` | both | the app that wrote it. Optional |
 | `["alt", <text>]` | both | NIP-31 text for a client that does not know the kind. Optional |
@@ -128,21 +129,43 @@ the new `r` and `i`. (Boost Me Bitch uses its database row id.)
 
 ### Songs
 
-**A song is the item entry of
-[pc20-favorites.md](pc20-favorites.md#entries):
-`["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]`, feed at position 1 and
-item at position 2.** An item guid is unique only inside its feed, so the pair
-is the song. A reader reads positions 1 and 2 and ignores anything after them.
-Only that one form carries over from the favorites list:
+**One `i` tag is one song, and it names both the song's feed and its item.** An
+item guid is unique only inside its feed, so the pair is the song. The tag has
+two orders:
+
+| order | tag |
+|---|---|
+| **feed-first** | `["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` |
+| **item-first** | `["i", "podcast:item:guid:<X>", "", "podcast:guid:<F>"]` |
+
+Playlists move from feed-first to item-first in two steps
+([why](notes/pc20-playlists-rationale.md#song-order)):
+
+1. **Now: a reader MUST read both orders,** also mixed in one list. They name the
+   same song. Tell them apart by position 1: a `podcast:item:guid:` there is
+   item-first, with the feed at position 3. Position 2 is then NIP-73's URL
+   hint; a reader does not need it, and it may hold a URL. In either order,
+   ignore anything after the last position named here. (Vector 11)
+2. **Later: a writer writes item-first,** with `""` at position 2. **Until then a
+   writer writes every song feed-first.** This document will say when that
+   changes: after the reader of every app named here is live with both orders,
+   and on Chad's word. An app that reads only feed-first shows an item-first
+   playlist with songs missing, or not at all.
+
+This order is for the kind `32333` event only: a `musicL` feed, an app's own
+database and its exports stay as they are.
+
+What is not a song:
 
 - **A two-element `["i", "podcast:item:guid:<X>"]` is not a song.** There is no
   `medium` here and no entry above it to take a feed from, so it names nothing.
 - **A two-element `["i", "podcast:guid:<F>"]` is not a song.** It is a pointer's
   feed GUID.
-- **Any other `i` tag is not a song,** and a reader skips it.
+- **Any other `i` tag is not a song,** and a reader skips it. That includes a
+  tag with one half missing or empty, in either order.
 
 A reader keeps the songs in tag order. A song that repeats keeps its first
-place. (Vector 2)
+place, also when the two tags have different orders. (Vectors 2, 11)
 
 ## Telling the forms apart
 
@@ -171,7 +194,7 @@ pointer as a playlist only when the feed answers for the key that signed it:
   text is that key as an `npub`. The tag counts only at the channel level: not
   inside an `<item>`, not inside a `<podcast:liveItem>`, and never from
   `<podcast:person npub>`, which names a participant and not the feed. A feed
-  may name more than one key; any one of them matches. (Vector 5)
+  may name more than one key; any one of them matches. (Vectors 5, 12)
 - **The feed's `<podcast:guid>` equals the GUID of the pointer's `i` tag.**
   Compare the two without regard to case: a feed that writes its GUID in
   capitals still matches. (Vectors 6, 10)
@@ -289,9 +312,11 @@ playlist has no feed to answer 410. The kind `5` is the only signal left.
 The 600-second overlap catches an event that a relay got late
 ([why](notes/pc20-playlists-rationale.md#watch)). An app that
 wants one maker adds `authors`. A filter with `#i` for a GUID also finds a songs
-event that holds a song of that feed, because a song tag's first value is its
-feed GUID too: **a `#i` match is not a pointer** until
-[Telling the forms apart](#telling-the-forms-apart) says it is. (Vector 9)
+event that holds a feed-first song of that feed, because that tag's first value
+is its feed GUID too: **a `#i` match is not a pointer** until
+[Telling the forms apart](#telling-the-forms-apart) says it is. (Vector 9) A
+relay indexes an item-first song under its item instead, so a `#i` for a feed
+does not find every playlist that holds a song of it.
 
 ## What it does not do
 
@@ -308,6 +333,17 @@ feed GUID too: **a `#i` match is not a pointer** until
 
 Newest first. A change to a rule gets a line here, with its reason.
 
+- **2026-12-21: a song tag may name the item first, and every reader reads both
+  orders.** Item-first is NIP-73's own layout, the identifier and then its URL
+  hint, so a general Nostr reader sees the song and not its album, and a relay
+  can find the playlists that hold a song. Chad chose the same order for the
+  favorites list. **No writer changes yet:** each app reads both orders first,
+  and a later line here says when to write the new one. Only the Nostr event
+  changes, not the `musicL` feeds. ([why](notes/pc20-playlists-rationale.md#song-order))
+- **2026-12-21: the [reference reader](conformance/reference/playlists.mjs) is
+  repaired.** No rule changed. It read text inside an XML comment or a CDATA
+  section as tags, so it could trust a key that the feed's channel does not
+  name. If you copied it before this date, copy it again. (Vector 12)
 - **2026-12-20: a live example, and the first writer.** No rule changed. An
   implementer had only made-up events to read; now there is
   [a real pointer](#a-live-example) on public relays, with a feed that answers

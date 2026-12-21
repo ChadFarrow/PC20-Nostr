@@ -236,3 +236,50 @@ test('10. GUID case does not matter, medium case does', () => {
   assert.equal(trust(pointer(), ok(feedXml({ medium: 'musicl' }))), 'refused');
   assert.equal(trust(pointer(), ok(feedXml({ medium: 'MUSICL' }))), 'refused');
 });
+
+test('11. A song reads the same in both orders', () => {
+  const F1 = S1[1].slice(13), X1 = S1[2].slice(18), F2 = S2[1].slice(13), X2 = S2[2].slice(18);
+  const itemFirst = ([, feed, item], hint = '') => ['i', item, hint, feed];
+  const read = (...tags) => classify(songsEvent({ tags: [['title', 'Road trip'], ...tags] }));
+  const both = [{ feedGuid: F1, itemGuid: X1 }, { feedGuid: F2, itemGuid: X2 }];
+  // Feed-first, item-first, and the two mixed in one list either way round: one playlist.
+  assert.deepEqual(read(S1, S2).songs, both, 'feed-first');
+  assert.deepEqual(read(itemFirst(S1), itemFirst(S2)).songs, both, 'item-first');
+  assert.equal(read(itemFirst(S1)).form, 'songs', 'an item-first song alone makes a songs event');
+  assert.deepEqual(read(S1, itemFirst(S2)).songs, both, 'mixed');
+  assert.deepEqual(read(itemFirst(S1), S2).songs, both, 'mixed, the other way round');
+  // Position 2 is a URL hint, and nothing after position 3 is read.
+  assert.deepEqual(read([...itemFirst(S1, 'https://hint.example/a.mp3'), 'more'], S2).songs, both);
+  // The pair is the song, so one song in both orders is one song, at its first place.
+  assert.deepEqual(read(S1, S2, itemFirst(S1)).songs, both);
+  assert.deepEqual(read(itemFirst(S1), S2, S1).songs, both);
+  // Half a song is no song, and it takes no feed from the tag above it.
+  const halves = [
+    ['i', S1[2]], ['i', S1[2], ''], ['i', S1[2], '', ''], ['i', S1[2], '', 'podcast:guid:'],
+    ['i', 'podcast:item:guid:', '', S1[1]], ['i', S1[2], '', S2[2]], ['i', S1[1], ''], ['i', S1[1], 'podcast:item:guid:'],
+    // The feed belongs at position 3: at position 2 it is in the hint's place.
+    ['i', S1[2], S1[1]],
+  ];
+  for (const half of halves) {
+    assert.equal(read(half).form, 'refused', JSON.stringify(half));
+    assert.deepEqual(read(S2, half).songs, [both[1]], JSON.stringify(half));
+  }
+});
+
+test('12. Text in a comment or a CDATA section is not a tag', () => {
+  const p = pointer();
+  const txt = `<podcast:txt purpose="npub">${npub(MAKER)}</podcast:txt>`;
+  const named = (extraChannel) => trust(p, ok(feedXml({ keys: [], extraChannel })));
+  // The key is only written ABOUT, or commented out: the channel does not name it.
+  assert.equal(named(`<!-- ${txt} -->`), 'refused', 'a comment');
+  assert.equal(named(`<description><![CDATA[Add ${txt} to your feed]]></description>`), 'refused', 'a description');
+  // The end of a live item, written inside it as text, does not end it.
+  assert.equal(named(`<podcast:liveItem><description><![CDATA[</podcast:liveItem>]]></description>${txt}</podcast:liveItem>`), 'refused');
+  assert.equal(named(`<podcast:liveItem><!-- </podcast:liveItem> -->${txt}</podcast:liveItem>`), 'refused');
+  assert.equal(named(`<podcast:liveItem>${txt}`), 'refused', 'a live item that never closes');
+  // The other way round: such text must not hide what the channel does say.
+  assert.equal(named(`<description><![CDATA[Put it before <item>]]></description>${txt}`), 'trusted');
+  assert.equal(named(`<!-- <item> -->${txt}`), 'trusted');
+  assert.equal(named(`<podcast:txt purpose="npub"><![CDATA[${npub(MAKER)}]]></podcast:txt>`), 'trusted', 'a value may be CDATA');
+  assert.equal(trust(p, ok(feedXml({ guid: `<![CDATA[${GUID}]]>` }))), 'trusted');
+});
