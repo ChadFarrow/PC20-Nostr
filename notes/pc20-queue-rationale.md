@@ -436,9 +436,9 @@ confirmed. Its signing still uses the device clock for favorites
   (2026-12-20). See [design B](#rejected).
 - **One default relay set** for both apps, beyond NIP-65.
 - **How Boost Me Bitch shows an add that arrives while it plays.**
-- **Whether the playlist spec uses the same item tag.** As of 2026-12-20 it
-  does not: a song in [pc20-playlists.md](../pc20-playlists.md#songs) is the
-  favorites item entry, feed first
-  (`["i","podcast:guid:F","podcast:item:guid:X"]`). The queue's item-first tag
-  is Chad's decision of 2026-12-05. If the two come to match, they can share a
-  parser.
+- **When playlists write the same item tag.** Since 2026-12-21
+  ([PR 65](https://github.com/ChadFarrow/PC20-Nostr/pull/65)) every reader of a
+  playlist reads a song in both orders, and the item-first one is this queue's
+  tag, so one parser reads both. Playlist writers keep feed-first
+  (`["i","podcast:guid:F","podcast:item:guid:X"]`) until every reader is live;
+  the queue has no old data and starts item-first.
