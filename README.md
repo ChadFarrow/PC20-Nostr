@@ -41,6 +41,15 @@ taken from a site. Both say so in their first line.
 [`catalog/recipes/index.json`](catalog/recipes/index.json) lists every recipe
 in one file. The code is MIT ([LICENSE](LICENSE)).
 
+## Tag Nostr events with podcast IDs
+
+**[nip73-podcast-ids.md](nip73-podcast-ids.md)** is the how-to for a Nostr app
+that wants to say which podcast, episode or song an event is about: where the
+feed and item GUIDs come from, how to get a Podcast Index API key, which
+[NIP-73](https://github.com/nostr-protocol/nips/blob/master/73.md) tags to
+write on a note, a like, a comment or a zap, and how to read them back. Start
+there if you are new to this. It defines nothing of its own.
+
 ## The specs
 
 **Only the three specs under Normative define anything an implementation has
