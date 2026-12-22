@@ -136,7 +136,16 @@ A **reference repo with six parts**, none of which is an application.
    change to a rule adds a dated line with its reason to the `Changes` section
    at its end, in the same PR.
 
-One page sits outside those six. `pc20-favorites-feed-guid-migration.md` says
+Two pages sit outside those six. `nip73-podcast-ids.md` is the how-to for a new
+developer, or their agent, who wants NIP-73 podcast tags in a Nostr app: the
+two GUIDs, a Podcast Index key, the tags, zaps and reading. It defines no rule,
+so a rule never goes there; a NIP wins where they differ. Chad had the
+section on the favorites and playlist formats removed (2026-12-21); do not add
+it back. Its JS blocks must run and its relay and API
+claims carry a check date; when you change one, run it again with a false key
+(expect 401) and move the date. Its feed-order bullet names no app on purpose.
+
+The other page, `pc20-favorites-feed-guid-migration.md`, says
 what `stablekraft-app` and `boostmebitch` each have to change so an item entry
 carries the guid of its feed, read at `4722dd8` and `938f90d`. With the boost
 survey's "What each would change" list, it is one of two places here that tell
