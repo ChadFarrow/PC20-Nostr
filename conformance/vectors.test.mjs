@@ -2473,9 +2473,9 @@ test('35. An older copy on a relay gets the newest event, unchanged', () => {
 
   assert.equal(typeof resend, 'function', 'the adapter exports no `resend`');
   const out = resend([
-    { relay: 'wss://stale.example', event: oldest },
-    { relay: 'wss://current.example', event: best },
-    { relay: 'wss://tie.example', event: tieHigh },
+    { relay: 'wss://stale.example', event: oldest, cleared: true },
+    { relay: 'wss://current.example', event: best, cleared: true },
+    { relay: 'wss://tie.example', event: tieHigh, cleared: true },
   ]);
   assert.ok(out?.event, 'nothing was chosen to send');
   // Unchanged: the read event itself, not a new one built from it.
@@ -2493,18 +2493,51 @@ test('35. An older copy on a relay gets the newest event, unchanged', () => {
 
   // The order the copies arrived in decides nothing.
   const reversed = resend([
-    { relay: 'wss://tie.example', event: tieHigh },
-    { relay: 'wss://current.example', event: best },
-    { relay: 'wss://stale.example', event: oldest },
+    { relay: 'wss://tie.example', event: tieHigh, cleared: true },
+    { relay: 'wss://current.example', event: best, cleared: true },
+    { relay: 'wss://stale.example', event: oldest, cleared: true },
   ]);
   assert.equal(reversed.event.id, best.id, 'the first copy to arrive was sent');
   assert.deepEqual([...reversed.relays].sort(), ['wss://stale.example', 'wss://tie.example']);
 
   // Every relay current: nothing to send. No copy at all: nothing to send.
   const agree = resend([
-    { relay: 'wss://one.example', event: best },
-    { relay: 'wss://two.example', event: { ...best } },
+    { relay: 'wss://one.example', event: best, cleared: true },
+    { relay: 'wss://two.example', event: { ...best }, cleared: true },
   ]);
   assert.deepEqual(agree.relays, [], 'a relay holding the newest event was sent it again');
   assert.deepEqual(resend([]).relays, [], 'no copy, and yet something was sent');
+
+  // Only over a copy your own safety check compared with the newest list on
+  // this read, and cleared. A copy it did not compare may be the last good one
+  // of a wiped list, and the send destroys it.
+  const listOf = (n, c, at) => ({
+    ...ev([ALT, ...Array.from({ length: n }, (_, i) => ['i', `podcast:guid:${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`])]),
+    id: ID(c),
+    created_at: at,
+    sig: c.repeat(128),
+  });
+  // Twenty on a relay an earlier read did not reach; a newer wipe on two
+  // others, which that read saved as this device's own copy.
+  const wiped = listOf(1, 'e', 1_700_000_900);
+  const missed = resend([
+    { relay: 'wss://twenty.example', event: listOf(20, 'f', 1_700_000_100), cleared: false },
+    { relay: 'wss://wiped-1.example', event: wiped, cleared: true },
+    { relay: 'wss://wiped-2.example', event: { ...wiped }, cleared: true },
+  ]);
+  assert.deepEqual(missed.relays, [], 'a wipe was sent over the last good copy, which no check compared');
+  // 81, a wipe to 2, then 3. The check compared the 3 with the 2 and never
+  // opened the 81: the 2 may go, the 81 stay.
+  const three = resend([
+    { relay: 'wss://eighty-one.example', event: listOf(81, '1', 1_700_000_100), cleared: false },
+    { relay: 'wss://two.example', event: listOf(2, '2', 1_700_000_200), cleared: true },
+    { relay: 'wss://three.example', event: listOf(3, '3', 1_700_000_300), cleared: true },
+  ]);
+  assert.deepEqual(three.relays, ['wss://two.example'], 'a copy the check never opened was overwritten, or a cleared one was left');
+  // A row that says nothing about the check was not cleared by it.
+  const silent = resend([
+    { relay: 'wss://unsaid.example', event: oldest },
+    { relay: 'wss://current.example', event: best },
+  ]);
+  assert.deepEqual(silent.relays, [], 'a copy was overwritten without an answer from the safety check');
 });

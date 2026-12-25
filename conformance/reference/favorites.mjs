@@ -407,19 +407,27 @@ export function newest(events) {
  * Which relays to send the list back to, and what to send them.
  *
  * `copies` is one row per relay the read reached that returned a copy:
- * `{ relay, event }`. The event to send is the newest of them, exactly as
- * read — the same signed event, so no new `created_at`, no new signature and
- * no signer prompt. It goes to every relay whose copy is not that event, which
- * is the same test as `newest`: an older `created_at`, or the same one with a
- * higher `id`. A relay replaces a copy only with a newer one, so the send
- * cannot lose an entry. A relay holding no copy is not in `copies`, and this
- * says nothing about it. The event, "Which copy is the list".
+ * `{ relay, event, cleared }`. The event to send is the newest of them, exactly
+ * as read — the same signed event, so no new `created_at`, no new signature and
+ * no signer prompt. It goes to a relay whose copy is not that event, which is
+ * the same test as `newest`: an older `created_at`, or the same one with a
+ * higher `id`. A relay holding no copy is not in `copies`, and this says
+ * nothing about it. The event, "Which copy is the list".
+ *
+ * ONLY OVER A `cleared` COPY. The send destroys the relay's older copy, which
+ * can be the last good one of a list wiped by mistake. `cleared` is true only
+ * when your own safety check compared that copy with the newest list on this
+ * same read and has no doubt, or the user confirmed the newest list. A row that
+ * does not say so is not sent to: forget the check and you lose a repair, not
+ * a list.
  */
 export function resend(copies) {
   const rows = (copies ?? []).filter((c) => c && c.event);
   const event = newest(rows.map((c) => c.event));
   if (!event) return { event: null, relays: [] };
-  const relays = rows.filter((c) => c.event.id !== event.id).map((c) => c.relay);
+  const relays = rows
+    .filter((c) => c.event.id !== event.id && c.cleared === true)
+    .map((c) => c.relay);
   return { event, relays: [...new Set(relays)] };
 }
 

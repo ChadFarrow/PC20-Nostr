@@ -328,10 +328,18 @@ export interface FavoritesAdapter {
    * The event to send back, and the relays to send it to, out of one row per
    * relay the read reached that returned a copy. The event is the newest copy
    * exactly as read — never re-stamped, re-signed or rebuilt. The relays are
-   * every relay whose copy is not that event. Vector 35.
+   * every relay whose copy is not that event AND is `cleared`. Vector 35.
+   *
+   * `cleared` is your own safety check's answer for that copy: true only when
+   * the check compared it with the newest list on this same read and has no
+   * doubt, or the user confirmed the newest list. Absent means not cleared.
    */
   resend(
-    copies: { relay: string; event: FavoritesEvent & { id: string; created_at: number } }[],
+    copies: {
+      relay: string;
+      event: FavoritesEvent & { id: string; created_at: number };
+      cleared?: boolean;
+    }[],
   ): { event: FavoritesEvent | null; relays: string[] };
 
   /**

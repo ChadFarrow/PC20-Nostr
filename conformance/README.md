@@ -53,7 +53,7 @@ work:
 | `parseTags(tags)` | Tag array in, structure out. Vectors 5, 6, 7, 19, 20, 25, 28. |
 | `plan({read, local, baseline, mode})` | One publish cycle, decided but not sent. Everything else. |
 | `newest(events)` / `nextCreatedAt(read, now)` | Which copy is the list, and the `created_at` to sign with. Vector 33. |
-| `resend(copies)` | The newest event, unchanged, and the relays holding an older copy. Vector 35. |
+| `resend(copies)` | The newest event, unchanged, and the relays holding an older copy that your own safety check `cleared`. Vector 35. |
 | `encodePlaintext` / `decodePlaintext` / `seal` | The bytes on either side of the signer. Vectors 22, 23, 24. |
 
 Both are pure, so the suite needs no relay, no signer and no clock. A failure
@@ -140,7 +140,7 @@ One line each. The full statement of every vector is in
 | 32 | An item tag longer than two elements read as legacy — a NIP-73 URL hint, or a feed named further on — and rewritten as an item of the album above; an item-first tag not read as an item of its own feed |
 | 33 | A stale copy taken for the list; a tie decided by arrival; a publish signed older than the copy it replaces |
 | 34 | One feed in two letter cases read as two favorites; two item guids folded by case; a second `medium` run for `musicL` beside `musicl` |
-| 35 | An older copy left on a relay; the event sent back re-stamped or rebuilt, so it needs a signature again; a relay that is current sent it anyway |
+| 35 | An older copy left on a relay; the event sent back re-stamped or rebuilt, so it needs a signature again; a relay that is current sent it anyway; the last good copy of a wiped list overwritten because no check compared it |
 
 ## The suite is mutation-tested
 
@@ -223,6 +223,8 @@ breaking the reference on purpose and confirming the right one fails:
 | Send it to a relay that already holds it | **35** |
 | Call a copy older by `created_at` alone, missing the `id` tie | **35** |
 | Send back the first copy to arrive, or break the tie toward the higher `id` | **35** |
+| Send it over a copy the safety check did not clear | **35** |
+| Send it over a copy whose row does not say | **35** |
 
 The first two rows are not hypothetical. They are the two defects that reached
 production on 2026-08-25, and they are why this directory exists.

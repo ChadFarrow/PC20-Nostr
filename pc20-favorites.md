@@ -103,12 +103,14 @@ signed. A writer does this; a reader may, since it needs no key. It asks for
 no read beyond the one you made. (Vector 35)
 ([why](notes/pc20-favorites-rationale.md#resend-newest))
 
-**One exception: you may hold the send while your own safety check doubts the
-newest list** — it flags the list (a sharp shrink, say), cannot check it, or
-never compared it with that relay's copy. That older copy may be the only way
-back to a list wiped by mistake. Hold it until the user confirms the newest
-list or a later read clears the check; never send a list your check flagged
-and the user has not confirmed. The check and its thresholds are yours.
+**Send it only over a copy that your own safety check compared with the newest
+list on this same read, and only while that check has no doubt.** The older
+copy may be the only way back to a list wiped by mistake, and the send destroys
+it. A copy you did not compare — it is older than the one this device saved,
+you could not open it, any reason — is sent nothing. When the check flags the
+newest list (a sharp shrink, say) or cannot check it, send nothing to any relay
+until the user confirms that list. An app with no such check does not send. The
+check and its thresholds are yours. (Vector 35)
 ([why](notes/pc20-favorites-rationale.md#resend-hold))
 
 ### `created_at`

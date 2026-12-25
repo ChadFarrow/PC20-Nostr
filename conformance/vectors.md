@@ -408,8 +408,13 @@ event and it must be signed again, which the rule exists to avoid; send it to
 a relay that is current and the send is noise; miss the tie and a relay keeps
 a copy no reader takes for the list.
 
-The exception — hold the send while your own safety check doubts the newest
-list — has no vector. The check is the app's and the spec names none, so the
-reference has nothing to run it against; the one case it could state, a flag
-in and nothing sent, is a pass-through no real defect fails.
+Then the condition: only over a copy your own safety check compared with the
+newest list on this read, and cleared. The check is the app's, so its answer
+comes in with the row, as `cleared`. Twenty favorites on one relay and a newer
+wipe to one on two others, the twenty not compared: nothing is sent. Then 81,
+2 and 3 on three relays, where the check compared the 3 with the 2 and never
+opened the 81: the relay with the 2 is sent the 3, and the relay with the 81 is
+sent nothing. A row that says nothing about the check counts as not cleared.
+Send there anyway and the last good copy of a wiped list is gone, with nothing
+on screen.
 
