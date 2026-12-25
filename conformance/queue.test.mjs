@@ -1,0 +1,643 @@
+// The queue vectors of conformance/queue.md, executable.
+//
+//   node --test conformance/queue.test.mjs
+//
+// Point it at your own code with PC20_QUEUE_ADAPTER=<path to your module>,
+// which exports the functions in queue-adapter.d.ts. Pure: no relay, no
+// signer, no network. The keys and ids below are invented, not anybody's.
+
+import { test as run } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+
+const ADAPTER = process.env.PC20_QUEUE_ADAPTER
+  ? await import(pathToFileURL(path.resolve(process.env.PC20_QUEUE_ADAPTER)).href)
+  : await import('./reference/queue.mjs');
+const { newest, plan, mayPublish, settle, addNote, offer } = ADAPTER;
+
+const ROLES = ADAPTER.roles ?? ['queue', 'add'];
+const forRole = (role) => (name, fn) => run(name, { skip: ROLES.includes(role) ? false : `the adapter is not a ${role} app` }, fn);
+const test = forRole('queue');
+const addTest = forRole('add');
+
+// --- fixtures ----------------------------------------------------------------
+
+const ME = 'a1'.repeat(32);
+const OTHER = 'b2'.repeat(32);
+const NOW = 1_800_000_000;
+const DAY = 86_400;
+const ID = (label) => createHash('sha256').update(label).digest('hex');
+const p8 = (e) => e.id.slice(0, 8);
+
+const F = 'bfd4d7c4-eec0-5f6b-90b0-c1eae84b2392';
+const G = '4c1f8e2b-0d6a-5a91-8e35-7b9c2d4f6a10';
+const it = (itemGuid, feedGuid = F) => ({ feedGuid, itemGuid });
+const [A, B, C, H, X, Y] = ['a', 'b', 'c', 'h', 'x', 'y'].map((g) => it(g));
+const e = (item, ...more) => ['i', `podcast:item:guid:${item.itemGuid}`, '', `podcast:guid:${item.feedGuid}`, ...more];
+const many = (n, from = 0) => Array.from({ length: n }, (_, i) => it(`n${i + from}`));
+const text = (tags) => (tags.length ? JSON.stringify(tags) : '');
+
+/** An event of the list, beside the plaintext it holds. */
+function list(label, tags, { created_at = NOW - 3600, previous = [], outer = [], id = ID(label) } = {}) {
+  return {
+    event: {
+      id, kind: 10334, pubkey: ME, created_at, content: tags.length ? `sealed ${label}` : '',
+      tags: [['alt', 'PC 2.0 Up Next queue (private)'], ...(previous.length ? [['previous', ...previous]] : []), ...outer],
+    },
+    plaintext: text(tags),
+  };
+}
+let n = 0;
+const add = (item, o = {}) => ({ id: `c${++n}`, op: 'add', item, at: NOW - 60, ...o });
+const remove = (item, o = {}) => ({ ...add(item, o), op: 'remove' });
+const move = (item, after, o = {}) => ({ ...add(item, o), op: 'move', after });
+const sentIn = (event, okAt = event.created_at) => ({ sent: [{ id: event.id, created_at: event.created_at, okAt }] });
+
+function note(label, item, { word = 'add', app = 'OnlyBoosts', created_at = NOW - 600, tags, inner, openedAt, pubkey = ME, kind = 8334 } = {}) {
+  return {
+    event: {
+      id: ID(label), kind, pubkey, created_at, content: `sealed ${label}`,
+      tags: tags ?? [['alt', 'PC 2.0 Up Next queue note (private)'], ['expiration', String(created_at + 30 * DAY)]],
+    },
+    plaintext: inner === undefined ? JSON.stringify([['action', word], e(item), ...(app === null ? [] : [['client', app]])]) : inner,
+    ...(openedAt === undefined ? {} : { openedAt }),
+  };
+}
+const took = (nt) => ['taken', nt.event.id.slice(0, 16), String(nt.event.created_at)];
+
+const cycle = (o) => plan({ now: NOW, pubkey: ME, mark: null, staleSince: null, log: [], notes: [], turn: null, ...o });
+const inside = (r) => { assert.ok(r.publish, `expected a publish, got ${r.status}`); return r.publish.plaintext === '' ? [] : JSON.parse(r.publish.plaintext); };
+const nothing = (r, status) => { assert.equal(r.publish, null); assert.equal(r.status, status); };
+const outer = (r, name) => r.publish.tags.filter((t) => t[0] === name);
+/** The event a plan becomes once it is signed. */
+const signed = (label, r) => ({
+  event: { id: ID(label), kind: 10334, pubkey: ME, created_at: r.publish.created_at, tags: r.publish.tags, content: r.publish.plaintext && `sealed ${label}` },
+  plaintext: r.publish.plaintext,
+});
+
+// --- the list ----------------------------------------------------------------
+
+test('1. An add goes at the end, and the event names the one it was built on', () => {
+  const E0 = list('E0', [e(A), e(B)], { previous: ['11111111', '22222222'] });
+  const r = cycle({ read: E0, log: [add(C)] });
+  assert.deepEqual(inside(r), [e(A), e(B), e(C)]);
+  assert.equal(r.publish.kind, 10334);
+  assert.deepEqual(r.publish.tags, [['alt', 'PC 2.0 Up Next queue (private)'], ['previous', p8(E0.event), '11111111', '22222222']]);
+  // Ten names at most, the newest first.
+  const ten = Array.from({ length: 10 }, (_, i) => `${i}`.repeat(8));
+  const full = cycle({ read: list('E1', [e(A)], { previous: ten }), log: [add(C)] });
+  assert.deepEqual(outer(full, 'previous'), [['previous', ID('E1').slice(0, 8), ...ten.slice(0, 9)]]);
+  // Nothing on the relays: no `previous` at all.
+  const first = cycle({ read: { event: null, plaintext: null }, log: [add(A)] });
+  assert.deepEqual(inside(first), [e(A)]);
+  assert.deepEqual(outer(first, 'previous'), []);
+});
+
+test('2. An add of an item that is there changes nothing', () => {
+  const r = cycle({ read: list('E0', [e(A), e(B)]), log: [add(B)] });
+  nothing(r, 'idle');
+  assert.deepEqual(r.log, [], 'the change is dropped');
+});
+
+test('3. An item is the pair, never the item guid alone', () => {
+  const r = cycle({ read: list('E0', [e(it('x', F)), e(it('x', G))]), log: [remove(it('x', F))] });
+  assert.deepEqual(inside(r), [e(it('x', G))]);
+  // The item guid is compared byte for byte.
+  nothing(cycle({ read: list('E0', [e(it('abc'))]), log: [remove(it('ABC'))] }), 'idle');
+});
+
+test('4. An unreadable entry keeps its bytes and its place', () => {
+  const U = ['i', `podcast:guid:${F}`, 'podcast:item:guid:x'];
+  const r = cycle({ read: list('E0', [e(A), U, e(B)]), log: [remove(A), add(C)] });
+  assert.deepEqual(inside(r), [U, e(B), e(C)]);
+  const moved = cycle({ read: list('E0', [e(A), U, ['x', 'y'], e(B)]), log: [move(B, [A])] });
+  assert.deepEqual(inside(moved), [e(A), e(B), U, ['x', 'y']]);
+});
+
+test('5. A hint and every later value are carried; a new entry has none', () => {
+  const foreign = ['i', 'podcast:item:guid:x', 'https://h.example/a.mp3', `podcast:guid:${F}`, 'Some App', 'more'];
+  const r = cycle({ read: list('E0', [e(A), foreign]), log: [move(X, []), add(C)] });
+  assert.deepEqual(inside(r), [foreign, e(A), e(C)]);
+  assert.deepEqual(r.queue[0], { ...X, via: 'Some App' });
+});
+
+test('6. Half an entry is unreadable: carried, never played, no feed guessed', () => {
+  const halves = [
+    ['i', 'podcast:item:guid:x'], ['i', 'podcast:item:guid:x', ''], ['i', 'podcast:item:guid:x', '', ''],
+    ['i', 'podcast:item:guid:x', '', 'podcast:guid:'], ['i', 'podcast:item:guid:', '', `podcast:guid:${F}`],
+    ['i', `podcast:guid:${F}`, '', 'podcast:item:guid:x'], [], ['taken'], ['taken', 'xyz', '1'], ['taken', '0123456789abcdef'],
+  ];
+  const r = cycle({ read: list('E0', [e(A), ...halves]), log: [add(C)] });
+  assert.deepEqual(inside(r), [e(A), ...halves, e(C)]);
+  assert.deepEqual(r.queue, [{ ...A, via: null }, { ...C, via: null }]);
+});
+
+test('7. Feed guids match in any letter case, and a new entry has lower case', () => {
+  nothing(cycle({ read: list('E0', [e(it('x', F.toUpperCase()))]), log: [add(X)] }), 'idle');
+  const r = cycle({ read: list('E0', [e(it('q', G.toUpperCase()))]), log: [add(it('Xx', F.toUpperCase()))] });
+  assert.deepEqual(inside(r), [e(it('q', G.toUpperCase())), e(it('Xx', F))]);
+});
+
+test('8. A cap refuses adds and never cuts the list', () => {
+  const all = many(120);
+  const r = cycle({ read: list('E0', all.map((x) => e(x))), log: [remove(all[7])] });
+  assert.deepEqual(inside(r), all.filter((_, i) => i !== 7).map((x) => e(x)));
+  assert.equal(r.full, true, 'an add by the listener is refused');
+  assert.equal(cycle({ read: list('E0', many(49).map((x) => e(x))) }).full, false);
+  assert.equal(cycle({ read: list('E0', many(50).map((x) => e(x))) }).full, true);
+});
+
+test('9. An add that another writer overwrote is made again', () => {
+  const E0 = list('E0', [e(A)]);
+  const P = list('P', [e(A), e(X)], { created_at: NOW - 100, previous: [p8(E0.event)] });
+  const O = list('O', [e(A), e(Y)], { created_at: NOW - 90, previous: [p8(E0.event)] });
+  const r = cycle({ read: O, mark: P.event, log: [add(X, sentIn(P.event))] });
+  assert.deepEqual(inside(r), [e(A), e(Y), e(X)]);
+  assert.deepEqual(outer(r, 'previous'), [['previous', p8(O.event), p8(E0.event)]]);
+});
+
+test('10. An add that another device played stays off', () => {
+  const E0 = list('E0', [e(A)]);
+  const P = list('P', [e(A), e(X)], { created_at: NOW - 100, previous: [p8(E0.event)] });
+  const G1 = list('G1', [e(A)], { created_at: NOW - 90, previous: [p8(P.event), p8(E0.event)] });
+  const r = cycle({ read: G1, mark: P.event, log: [add(X, sentIn(P.event))] });
+  nothing(r, 'idle');
+  assert.deepEqual(r.log, [], 'the add is final');
+});
+
+test('11. A read older than the mark stops the cycle', () => {
+  const M = list('M', [e(A)], { created_at: 1000, id: '5'.repeat(64) }).event;
+  const log = [add(X)];
+  for (const [created_at, id] of [[990, '0'.repeat(64)], [1000, '6'.repeat(64)]]) {
+    const r = cycle({ now: 2000, read: list('old', [e(B)], { created_at, id }), mark: M, log });
+    nothing(r, 'stale');
+    assert.deepEqual(r.log, log);
+    assert.equal(r.resend, false);
+  }
+  // The mark itself, and the winner of the tie, are not stale.
+  assert.equal(cycle({ now: 2000, read: list('M', [e(A)], { created_at: 1000, id: M.id }), mark: M, log }).status, 'publish');
+  assert.equal(cycle({ now: 2000, read: list('T', [e(A)], { created_at: 1000, id: '4'.repeat(64) }), mark: M, log }).status, 'publish');
+});
+
+test('12. created_at is after the event read, and a far future one stops the publish', () => {
+  const ahead = (s) => cycle({ read: list('E0', [e(A)], { created_at: NOW + s }), log: [add(X)] });
+  assert.equal(ahead(5).publish.created_at, NOW + 6);
+  assert.equal(ahead(-5).publish.created_at, NOW);
+  assert.equal(ahead(600).publish.created_at, NOW + 601);
+  const r = ahead(3600);
+  nothing(r, 'ahead');
+  assert.equal(r.log.length, 1, 'the change waits');
+});
+
+run('13. The newest event is the queue; on a tie, the lower id', () => {
+  const lo = list('lo', [e(A)], { created_at: 100, id: '1'.repeat(64) }).event;
+  const hi = list('hi', [e(B)], { created_at: 100, id: '2'.repeat(64) }).event;
+  const old = list('old', [e(C)], { created_at: 99, id: '0'.repeat(64) }).event;
+  for (const order of [[lo, hi, old], [old, hi, lo], [hi, lo, old]]) assert.equal(newest(order).id, lo.id);
+  assert.equal(newest([]), null);
+});
+
+test('14. A queue that does not open is never written over', () => {
+  const E0 = list('E0', [e(A)]);
+  for (const plaintext of [null, '{}', '"x"', 'null', '[1]', '[["i",1]]', '[["i"', 'not json']) {
+    const log = [add(X)];
+    const r = cycle({ read: { ...E0, plaintext }, log, notes: [note('N', Y)] });
+    nothing(r, 'unopened');
+    assert.deepEqual(r.log, log, String(plaintext));
+  }
+  // Both spellings of an empty queue are empty, not unopened.
+  for (const plaintext of ['', '[]']) assert.deepEqual(inside(cycle({ read: { ...E0, plaintext }, log: [add(X)] })), [e(X)]);
+});
+
+test('15. A public tag another writer put there is carried, not played', () => {
+  const foreign = [e(X), ['z', 'later', 'thing']];
+  const r = cycle({ read: list('E0', [e(A)], { outer: foreign }), log: [add(X)] });
+  assert.deepEqual(inside(r), [e(A), e(X)], 'the public tag is no entry');
+  assert.deepEqual(r.publish.tags.slice(2), foreign);
+  assert.equal(outer(r, 'alt').length, 1);
+  assert.equal(outer(r, 'previous').length, 1);
+});
+
+test('16. New ciphertext is not a change', () => {
+  const E0 = list('E0', [e(A), e(B)]);
+  for (const content of ['one nonce', 'another nonce']) {
+    nothing(cycle({ read: { ...E0, event: { ...E0.event, content } } }), 'idle');
+  }
+  // Nor is another spelling of the same array.
+  nothing(cycle({ read: { ...E0, plaintext: JSON.stringify(JSON.parse(E0.plaintext), null, 1) } }), 'idle');
+});
+
+test('17. A move lands under the nearest entry that is still there', () => {
+  const K = it('k');
+  const moved = (tags) => inside(cycle({ read: list('E0', tags), log: [move(K, [A, H])] }));
+  assert.deepEqual(moved([e(H), e(A), e(B), e(K)]), [e(H), e(A), e(K), e(B)]);
+  assert.deepEqual(moved([e(H), e(B), e(K)]), [e(H), e(K), e(B)]);
+  assert.deepEqual(moved([e(B), e(C), e(K)]), [e(K), e(B), e(C)]);
+  assert.deepEqual(moved([e(K), e(B), e(A), e(C)]), [e(B), e(A), e(K), e(C)], 'downward too');
+  nothing(cycle({ read: list('E0', [e(A), e(B)]), log: [move(K, [A])] }), 'idle');
+});
+
+test('18. A clear removes only what the listener saw', () => {
+  const r = cycle({ read: list('E0', [e(A), e(B), e(C)]), log: [remove(A), remove(B)] });
+  assert.deepEqual(inside(r), [e(C)]);
+});
+
+test('19. The last entry gone: an empty content', () => {
+  const r = cycle({ read: list('E0', [e(A)]), log: [remove(A)] });
+  assert.equal(r.status, 'publish');
+  assert.equal(r.publish.plaintext, '');
+});
+
+test('20. No literal ? in a plaintext', () => {
+  const Q = it('https://h.example/ep?id=1&b=?');
+  const r = cycle({ read: list('E0', [e(A)]), log: [add(Q)] });
+  assert.ok(!r.publish.plaintext.includes('?'));
+  assert.ok(r.publish.plaintext.includes('\\u003f'));
+  assert.deepEqual(inside(r), [e(A), e(Q)]);
+});
+
+test('21. Nothing past 60,000 bytes is published', () => {
+  const long = (size) => it('é'.repeat(size / 2));
+  const base = JSON.stringify([e(A), e(it(''))]).length;
+  const fits = cycle({ read: list('E0', [e(A)]), log: [add(long(60_000 - base - (base % 2)))] });
+  assert.equal(fits.status, 'publish');
+  const r = cycle({ read: list('E0', [e(A)]), log: [add(long(60_002 - base + (base % 2)))] });
+  nothing(r, 'too-big');
+  assert.equal(r.log.length, 1);
+});
+
+test('22. A read that is not trusted publishes nothing', () => {
+  const log = [add(X)];
+  const r = cycle({ read: null, log, notes: [note('N', Y)] });
+  nothing(r, 'untrusted');
+  assert.deepEqual(r.log, log);
+});
+
+test('23. Reading our own event back too soon confirms nothing', () => {
+  const E0 = list('E0', [e(A)]);
+  const first = cycle({ read: E0, log: [add(X)] });
+  const P = signed('P', first);
+  const kept = settle({ log: first.log, mark: E0.event, event: P.event, changes: first.publish.changes, okAt: NOW });
+  assert.equal(kept.mark.id, P.event.id);
+  const at2 = cycle({ now: NOW + 2, read: P, ...kept });
+  nothing(at2, 'idle');
+  assert.equal(at2.log.length, 1, 'not final at 2 s');
+  // Another writer built on E0 and won.
+  const O = list('O', [e(A), e(Y)], { created_at: NOW + 1, previous: [p8(E0.event)] });
+  const at30 = cycle({ now: NOW + 32, read: O, log: at2.log, mark: kept.mark });
+  assert.deepEqual(inside(at30), [e(A), e(Y), e(X)]);
+  // With no other writer, 30 s after the OK it is final.
+  assert.equal(cycle({ now: NOW + 29, read: P, ...kept }).log.length, 1);
+  assert.deepEqual(cycle({ now: NOW + 30, read: P, ...kept }).log, []);
+});
+
+test('24. A newer event while the signer worked: throw the signed one away', () => {
+  const E0 = list('E0', [e(A)], { created_at: 100, id: '5'.repeat(64) }).event;
+  const P = list('P', [e(A), e(X)], { created_at: 140 }).event;
+  assert.equal(mayPublish({ read: E0, latest: P }), false);
+  assert.equal(mayPublish({ read: E0, latest: { ...P, created_at: 100, id: '4'.repeat(64) } }), false, 'a won tie is newer');
+  assert.equal(mayPublish({ read: null, latest: P }), false, 'the first queue of another device');
+  assert.equal(mayPublish({ read: E0, latest: E0 }), true);
+  assert.equal(mayPublish({ read: E0, latest: { ...P, created_at: 90 } }), true, 'an old copy is no news');
+  assert.equal(mayPublish({ read: E0, latest: null }), true);
+  assert.equal(mayPublish({ read: null, latest: null }), true);
+});
+
+test('25. A full chain, 10 minutes on, confirms by default', () => {
+  const P = list('P', [e(A), e(X)], { created_at: NOW - 7200 });
+  const names = (k) => Array.from({ length: k }, (_, i) => ID(`later ${i}`).slice(0, 8));
+  const read = (k, created_at) => cycle({ read: list('L', [e(A)], { created_at, previous: names(k) }), mark: P.event, log: [add(X, sentIn(P.event))] });
+  const r = read(10, NOW - 60);
+  nothing(r, 'idle');
+  assert.deepEqual(r.log, []);
+  assert.deepEqual(inside(read(9, NOW - 60)), [e(A), e(X)], 'a short chain proves it was lost');
+  assert.deepEqual(inside(read(10, P.event.created_at + 599)), [e(A), e(X)], 'too soon to assume it was read');
+});
+
+test('26. An event no relay took was not sent', () => {
+  const E0 = list('E0', [e(A)]);
+  const first = cycle({ read: E0, log: [add(X)] });
+  const P = signed('P', first);
+  const kept = settle({ log: first.log, mark: E0.event, event: P.event, changes: first.publish.changes, okAt: null });
+  assert.equal(kept.mark.id, E0.event.id, 'the mark stays');
+  assert.deepEqual(inside(cycle({ now: NOW + 60, read: E0, ...kept })), [e(A), e(X)]);
+  // Another device added X meanwhile: unsent and pointless, so dropped. Sent, it stays.
+  const O = list('O', [e(A), e(X)], { created_at: NOW + 1 });
+  assert.deepEqual(cycle({ now: NOW + 60, read: O, ...kept }).log, []);
+  const sent = settle({ log: first.log, mark: E0.event, event: P.event, changes: first.publish.changes, okAt: NOW });
+  assert.equal(cycle({ now: NOW + 60, read: O, ...sent }).log.length, 1);
+});
+
+test('27. A stale copy that holds the change does not confirm it', () => {
+  const P = list('P', [e(A), e(X)], { created_at: NOW - 100 });
+  const M = list('M', [e(A), e(X), e(Y)], { created_at: NOW - 50 });
+  const log = [add(X, sentIn(P.event)), add(Y)];
+  const r = cycle({ read: P, mark: M.event, log });
+  nothing(r, 'stale');
+  assert.deepEqual(r.log, log);
+});
+
+test('28. A minute of stale reads: send the mark again', () => {
+  const read = list('old', [e(A)], { created_at: NOW - 100 });
+  const mark = list('M', [e(A), e(X)], { created_at: NOW - 50 }).event;
+  assert.equal(cycle({ read, mark, staleSince: NOW - 59 }).resend, false);
+  const r = cycle({ read, mark, staleSince: NOW - 60 });
+  nothing(r, 'stale');
+  assert.equal(r.resend, true);
+});
+
+test('29. The 30 seconds count from the OK, not from created_at', () => {
+  const E0 = list('E0', [e(A)]);
+  const first = cycle({ read: E0, log: [add(X)] });
+  const P = signed('P', first);
+  const okAt = NOW + 120; // the signer held it for two minutes
+  const kept = settle({ log: first.log, mark: E0.event, event: P.event, changes: first.publish.changes, okAt });
+  assert.equal(cycle({ now: okAt + 2, read: P, ...kept }).log.length, 1);
+  assert.deepEqual(cycle({ now: okAt + 30, read: P, ...kept }).log, []);
+});
+
+// --- the add note, in the queue app ------------------------------------------
+
+test('30. A note becomes an entry at the bottom and a taken tag', () => {
+  const N = note('N', X);
+  const r = cycle({ read: list('E0', [e(A)]), notes: [N] });
+  assert.deepEqual(inside(r), [e(A), e(X, 'OnlyBoosts'), took(N)]);
+  assert.deepEqual(r.queue, [{ ...A, via: null }, { ...X, via: 'OnlyBoosts' }]);
+  assert.deepEqual(outer(r, 'taken'), [], 'nothing about it in the open');
+  // Several notes: oldest first, whatever order they arrive in, and one that two relays sent counts once.
+  const M = note('M', Y, { created_at: NOW - 900 });
+  assert.deepEqual(inside(cycle({ read: list('E0', []), notes: [N, M, N] })), [e(Y, 'OnlyBoosts'), e(X, 'OnlyBoosts'), took(M), took(N)]);
+  // A new entry still goes above the taken tags.
+  assert.deepEqual(inside(cycle({ read: list('E0', [e(A), took(N)]), log: [add(C)] })), [e(A), e(C), took(N)]);
+});
+
+test('31. A taken note adds nothing again after the episode was played or deleted', () => {
+  const N = note('N', X);
+  const r = cycle({ read: list('E1', [e(A), took(N)]), notes: [N, { ...N, plaintext: null }] });
+  nothing(r, 'idle');
+  // The removal itself keeps the tag.
+  const gone = cycle({ read: list('E1', [e(A), e(X, 'OnlyBoosts'), took(N)]), log: [remove(X)], notes: [N] });
+  assert.deepEqual(inside(gone), [e(A), took(N)]);
+});
+
+test('32. A second press is a second note: a played episode comes back', () => {
+  const N = note('N', X, { created_at: NOW - 5 * DAY });
+  const again = note('again', X, { created_at: NOW - 60 });
+  const r = cycle({ read: list('E1', [e(A), took(N)]), notes: [N, again] });
+  assert.deepEqual(inside(r), [e(A), e(X, 'OnlyBoosts'), took(N), took(again)]);
+});
+
+test('33. A note for an episode that is there: no second entry, and still taken', () => {
+  const N = note('N', it('x', F.toUpperCase()), { app: 'Another App' });
+  const E0 = list('E0', [e(X, 'OnlyBoosts'), e(A)]);
+  const r = cycle({ read: E0, notes: [N] });
+  assert.deepEqual(inside(r), [e(X, 'OnlyBoosts'), e(A), took(N)], 'its place and its bytes stand');
+  const P = signed('P', r);
+  assert.deepEqual(inside(cycle({ read: P, log: [remove(X)], notes: [N] })), [e(A), took(N)], 'it does not come back');
+});
+
+test('34. A full queue: the note waits, and is not taken', () => {
+  const fifty = many(50);
+  const E0 = list('E0', fifty.map((x) => e(x)));
+  const N1 = note('N1', X, { created_at: NOW - 900 });
+  const N2 = note('N2', Y, { created_at: NOW - 600 });
+  const r = cycle({ read: E0, notes: [N2, N1] });
+  nothing(r, 'idle');
+  assert.deepEqual(r.waiting, [N1.event.id, N2.event.id]);
+  // One place free, and the oldest gets it, in the cycle that made the room.
+  const one = cycle({ read: E0, log: [remove(fifty[0])], notes: [N2, N1] });
+  assert.deepEqual(inside(one), [...fifty.slice(1).map((x) => e(x)), e(X, 'OnlyBoosts'), took(N1)]);
+  assert.deepEqual(one.waiting, [N2.event.id]);
+  // A note for an episode that is there needs no room.
+  const there = cycle({ read: E0, notes: [N1, note('N3', fifty[3])] });
+  assert.deepEqual(inside(there).slice(50), [took(note('N3', fifty[3]))]);
+  assert.deepEqual(there.waiting, [N1.event.id]);
+  // 49 items and an entry nobody here can read: there is room.
+  const mixed = cycle({ read: list('E0', [...many(49).map((x) => e(x)), ['x', 'y']]), notes: [N1] });
+  assert.deepEqual(mixed.waiting, []);
+  // A join is not refused at 50.
+  assert.equal(inside(cycle({ read: E0, log: [add(X), add(Y)] })).length, 52);
+});
+
+test('35. A word this version does not know: nothing, and not taken', () => {
+  const words = ['remove', 'move', 'clear', 'Add', ''].map((word) => note(`w ${word}`, A, { word }));
+  const bare = [
+    note('no word', X, { inner: JSON.stringify([e(X)]) }),
+    note('late word', X, { inner: JSON.stringify([e(X), ['action', 'add']]) }),
+  ];
+  const r = cycle({ read: list('E0', [e(A), e(B)]), notes: [...words, ...bare] });
+  nothing(r, 'idle');
+  assert.deepEqual(r.queue.map((q) => q.itemGuid), ['a', 'b'], 'A is still there: nothing sends a remove');
+  assert.deepEqual(r.waiting, [], 'and it does not wait for room');
+  // A tag that `add` does not define is ignored.
+  const later = note('later', X, { inner: JSON.stringify([['action', 'add'], e(X), ['after', 'z'], ['client', 'OnlyBoosts']]) });
+  assert.deepEqual(inside(cycle({ read: list('E0', []), notes: [later] })), [e(X, 'OnlyBoosts'), took(later)]);
+});
+
+test('36. A note that does not open stops nothing', () => {
+  const bad = [
+    null, '', '{}', 'not json', '[]', '[["action","add"]]', JSON.stringify([['action', 'add'], ['i', 'podcast:item:guid:x']]),
+    JSON.stringify([['action', 'add'], e(X), e(Y)]), JSON.stringify([['action', 'add'], 7]),
+  ].map((inner, k) => note(`bad ${k}`, X, { inner }));
+  nothing(cycle({ read: list('E0', [e(A)]), notes: bad }), 'idle');
+  const N = note('N', Y);
+  const r = cycle({ read: list('E0', [e(A)]), log: [add(C)], notes: [...bad, N] });
+  assert.deepEqual(inside(r), [e(A), e(Y, 'OnlyBoosts'), e(C), took(N)], 'only the good one is taken');
+});
+
+test('37. A note from the future waits for its date', () => {
+  const read = list('E0', [e(A)]);
+  const N = note('N', X, { created_at: NOW + 601 });
+  nothing(cycle({ read, notes: [N] }), 'idle');
+  assert.deepEqual(inside(cycle({ now: NOW + 1, read, notes: [N] })), [e(A), e(X, 'OnlyBoosts'), took(N)]);
+});
+
+test('38. A note 30 days old, or past its expiration, is never taken', () => {
+  const read = list('E0', [e(A)]);
+  const at = (created_at, tags) => cycle({ read, notes: [note('N', X, { created_at, tags })] });
+  assert.equal(at(NOW - 30 * DAY + 1).status, 'publish');
+  nothing(at(NOW - 30 * DAY), 'idle');
+  // A relay that keeps it, a note with no expiration, one with a later expiration: the date decides.
+  assert.equal(at(NOW - 30 * DAY + 1, []).status, 'publish');
+  nothing(at(NOW - 30 * DAY, []), 'idle');
+  nothing(at(NOW - 30 * DAY - 1, [['expiration', String(NOW + DAY)]]), 'idle');
+  assert.equal(at(NOW - DAY, []).status, 'publish');
+  // A shorter expiration is respected.
+  nothing(at(NOW - DAY, [['expiration', String(NOW)]]), 'idle');
+});
+
+test('39. A taken tag stays until 31 days after the note, and its end is no reason to publish', () => {
+  const tag = (label, age) => ['taken', ID(label).slice(0, 16), String(NOW - age)];
+  const old = tag('old', 31 * DAY);
+  const young = tag('young', 31 * DAY - 1);
+  nothing(cycle({ read: list('E0', [e(A), old, young]) }), 'idle');
+  assert.deepEqual(inside(cycle({ read: list('E0', [e(A), old, young]), log: [add(C)] })), [e(A), e(C), young]);
+  // Values a later version put behind it are carried.
+  assert.deepEqual(inside(cycle({ read: list('E0', [[...young, 'more']]), log: [add(C)] })), [e(C), [...young, 'more']]);
+});
+
+test('40. Two devices take one note at the same moment: one entry', () => {
+  const E0 = list('E0', [e(A)]);
+  const N = note('N', X);
+  const ours = signed('ours', cycle({ read: E0, notes: [N] }));
+  const theirs = signed('theirs', cycle({ read: E0, notes: [N] }));
+  const won = newest([ours.event, theirs.event]).id === ours.event.id ? ours : theirs;
+  const lost = won === ours ? theirs : ours;
+  // The loser reads the winner. Its own event is no newer, so nothing is stale.
+  nothing(cycle({ now: NOW + 5, read: won, mark: won.event, notes: [N] }), 'idle');
+  assert.equal(mayPublish({ read: E0.event, latest: won.event }), false, 'and a slow signer finds out in time');
+  assert.notEqual(lost.event.id, won.event.id);
+  // A winner that never saw the note has no taken tag either: take it again.
+  const O = list('O', [e(A), e(Y)], { created_at: NOW + 5, previous: [p8(E0.event)] });
+  assert.deepEqual(inside(cycle({ now: NOW + 9, read: O, mark: O.event, notes: [N] })), [e(A), e(Y), e(X, 'OnlyBoosts'), took(N)]);
+});
+
+test('41. A note stands among the listener\'s own changes at the time of its press', () => {
+  const N = note('N', X, { created_at: NOW - 600 });
+  const has = list('E0', [e(X), e(A)]);
+  // Removed after the press, offline: stays off. Removed before it: the press wins.
+  assert.deepEqual(inside(cycle({ read: has, log: [remove(X, { at: NOW - 300 })], notes: [N] })), [e(A), took(N)]);
+  assert.deepEqual(inside(cycle({ read: has, log: [remove(X, { at: NOW - 900 })], notes: [N] })), [e(A), e(X, 'OnlyBoosts'), took(N)]);
+  // Moved to the top as soon as it showed up.
+  assert.deepEqual(inside(cycle({ read: list('E0', [e(A)]), log: [move(X, [], { at: NOW - 5 })], notes: [N] })), [e(X, 'OnlyBoosts'), e(A), took(N)]);
+  // The sender's clock is 5 minutes fast, and the listener deleted what this device had shown.
+  const fast = note('fast', X, { created_at: NOW + 300, openedAt: NOW - 20 });
+  assert.deepEqual(inside(cycle({ read: list('E0', [e(A)]), log: [remove(X, { at: NOW - 10 })], notes: [fast] })), [e(A), took(fast)]);
+  // An offline removal in a full queue: the episode came and went, so it needs no room.
+  const full = [e(X), ...many(50).map((x) => e(x))];
+  assert.deepEqual(cycle({ read: list('E0', full), log: [remove(X, { at: NOW - 300 })], notes: [N] }).waiting, []);
+});
+
+test('42. Only the listener\'s own notes count', () => {
+  const read = list('E0', [e(A)]);
+  nothing(cycle({ read, notes: [note('N', X, { pubkey: OTHER })] }), 'idle');
+  nothing(cycle({ read, notes: [note('N', X, { kind: 8333 })] }), 'idle');
+});
+
+test('43. At a limit a note waits, and the listener\'s own changes still go', () => {
+  const N = note('N', X);
+  const ids = (k, age = DAY) => Array.from({ length: k }, (_, i) => ['taken', ID(`t${i}`).slice(0, 16), String(NOW - age)]);
+  // 300 taken tags: no more, and none dropped early to make room.
+  const r = cycle({ read: list('E0', [e(A), ...ids(300)]), log: [add(C)], notes: [N] });
+  assert.deepEqual(inside(r), [e(A), e(C), ...ids(300)]);
+  assert.deepEqual(r.waiting, [N.event.id]);
+  assert.deepEqual(cycle({ read: list('E0', [e(A), ...ids(299)]), notes: [N] }).waiting, []);
+  // Tags that may go do not count.
+  assert.deepEqual(cycle({ read: list('E0', [e(A), ...ids(300, 32 * DAY)]), notes: [N] }).waiting, []);
+  // 200 entries, most of them unreadable here.
+  const odd = Array.from({ length: 199 }, (_, i) => ['x', String(i)]);
+  const at200 = cycle({ read: list('E0', [e(A), ...odd]), notes: [N] });
+  nothing(at200, 'idle');
+  assert.deepEqual(at200.waiting, [N.event.id]);
+  // The byte limit.
+  const big = it('b'.repeat(59_800));
+  const small = cycle({ read: list('E0', [e(big)]), log: [add(it('s'))], notes: [N] });
+  assert.deepEqual(inside(small), [e(big), e(it('s'))]);
+  assert.deepEqual(small.waiting, [N.event.id]);
+  const removed = cycle({ read: list('E0', [e(big), e(A)]), log: [remove(A)], notes: [N] });
+  assert.deepEqual(inside(removed), [e(big)]);
+  assert.deepEqual(removed.waiting, [N.event.id]);
+});
+
+test('44. Only the pair and the app\'s name leave the note', () => {
+  const messy = (client) => note('N', X, {
+    inner: JSON.stringify([['action', 'add'], ['i', 'podcast:item:guid:x', 'https://private.example/feed?token=1', `podcast:guid:${F.toUpperCase()}`, 'junk'], ...(client === undefined ? [] : [['client', client]])]),
+  });
+  const entry = (client) => inside(cycle({ read: list('E0', []), notes: [messy(client)] }))[0];
+  assert.deepEqual(entry('OnlyBoosts'), e(X, 'OnlyBoosts'), 'no hint, a lower-case feed guid, no junk');
+  assert.deepEqual(entry(' OnlyBoosts '), e(X, 'OnlyBoosts'));
+  for (const none of [undefined, '', '  ', 'n'.repeat(41)]) assert.deepEqual(entry(none), e(X));
+  assert.deepEqual(entry('n'.repeat(40)), e(X, 'n'.repeat(40)));
+});
+
+test('45. Off closes the queue, and only the switch opens it again', () => {
+  const N = note('N', X);
+  const E0 = list('E0', [e(A), e(X, 'OnlyBoosts'), took(N)], { outer: [e(B)] });
+  const off = cycle({ read: E0, turn: 'off', log: [add(C)], notes: [N] });
+  assert.deepEqual(inside(off), [took(N)], 'the entries go, the taken tags stay');
+  assert.deepEqual(off.publish.tags, [['alt', 'PC 2.0 Up Next queue (private)'], ['previous', p8(E0.event)], ['deleted', '1']]);
+  const closed = signed('closed', off);
+  // Another device: nothing goes out, and it does not even need to open it.
+  const log = [add(C)];
+  const other = cycle({ now: NOW + 9, read: { ...closed, plaintext: null }, log, notes: [note('M', Y)] });
+  nothing(other, 'closed');
+  assert.deepEqual(other.log, log);
+  nothing(cycle({ now: NOW + 9, read: closed, turn: 'off' }), 'closed');
+  // On again: the played episode does not come back.
+  const on = cycle({ now: NOW + 9, read: closed, turn: 'on', log: [add(A)], notes: [N] });
+  assert.deepEqual(inside(on), [e(A), took(N)]);
+  assert.deepEqual(outer(on, 'deleted'), []);
+  // On with an empty queue still publishes: that event is what the add app looks for.
+  const first = cycle({ read: { event: null, plaintext: null }, turn: 'on' });
+  assert.equal(first.status, 'publish');
+  assert.equal(first.publish.plaintext, '');
+  assert.equal(cycle({ now: NOW + 9, read: closed, turn: 'on' }).status, 'publish');
+  nothing(cycle({ read: E0, turn: 'on' }), 'idle');
+  nothing(cycle({ read: { event: null, plaintext: null }, turn: 'off' }), 'closed');
+});
+
+// --- the add app -------------------------------------------------------------
+
+addTest('46. The note one press writes', () => {
+  const Q = it('https://h.example/ep?id=1', F.toUpperCase());
+  const w = addNote({ item: Q, app: 'OnlyBoosts', now: NOW });
+  assert.equal(w.kind, 8334);
+  assert.equal(w.created_at, NOW);
+  assert.deepEqual(w.tags, [['alt', 'PC 2.0 Up Next queue note (private)'], ['expiration', String(NOW + 30 * DAY)]], 'nothing else in the open');
+  assert.ok(!w.plaintext.includes('?'));
+  assert.deepEqual(JSON.parse(w.plaintext), [['action', 'add'], e(it('https://h.example/ep?id=1', F)), ['client', 'OnlyBoosts']]);
+  assert.equal(addNote({ item: it('x', ''), app: 'OnlyBoosts', now: NOW }), null, 'no feed guid, no note');
+  assert.equal(addNote({ item: it('', F), app: 'OnlyBoosts', now: NOW }), null);
+});
+
+addTest('47. The button', () => {
+  const at = (l, plaintext, item = X) => offer({ event: l?.event ?? null, plaintext, item });
+  const E0 = list('E0', [e(A), e(X)]);
+  assert.equal(at(null, null), 'hidden', 'no queue on the relays: the sync is off');
+  assert.equal(at(list('E0', [], { outer: [['deleted', '1']] }), null), 'hidden', 'a closed queue');
+  assert.equal(at(E0, null, it('x', '')), 'hidden');
+  assert.equal(at(E0, null), 'add', 'not opened: the queue app sorts it out');
+  assert.equal(at(E0, '{}'), 'add');
+  assert.equal(at(list('E0', []), ''), 'add', 'an empty queue is a queue');
+  assert.equal(at(E0, E0.plaintext, it('x', F.toUpperCase())), 'there');
+  assert.equal(at(E0, E0.plaintext, it('x', G)), 'add');
+  const full = list('E0', many(50).map((x) => e(x)));
+  assert.equal(at(full, full.plaintext), 'full');
+  assert.equal(at(full, full.plaintext, it('n3')), 'there');
+  const nearly = [...many(49).map((x) => e(x)), took(note('N', Y)), ['x', 'y']];
+  assert.equal(at(E0, JSON.stringify(nearly)), 'add', 'a taken tag is no entry');
+});
+
+// --- the list again: holes found while the vectors became code ---------------
+
+test('48. No event, where the mark says there is one, is a stale read', () => {
+  const log = [add(X)];
+  const mark = list('M', [e(A), e(B)]).event;
+  const r = cycle({ read: { event: null, plaintext: null }, mark, log });
+  nothing(r, 'stale');
+  assert.deepEqual(r.log, log);
+});
+
+test('49. A change made while the signer works was not sent', () => {
+  const E0 = list('E0', [e(A)]);
+  const first = cycle({ read: E0, log: [add(X)] });
+  const P = signed('P', first);
+  const kept = settle({ log: [...first.log, add(Y, { at: NOW + 1 })], mark: E0.event, event: P.event, changes: first.publish.changes, okAt: NOW + 3 });
+  const r = cycle({ now: NOW + 40, read: P, ...kept });
+  assert.deepEqual(inside(r), [e(A), e(X), e(Y)]);
+  assert.equal(r.log.length, 1, 'X is final, Y is not');
+});
+
+test('50. An add past 200 entries waits in the log', () => {
+  const E0 = list('E0', many(200).map((x) => e(x)));
+  const r = cycle({ read: E0, log: [add(X)] });
+  nothing(r, 'idle');
+  assert.equal(r.log.length, 1, 'refused, not lost');
+  const more = cycle({ read: E0, log: [add(X), remove(it('n0'))] });
+  assert.equal(inside(more).length, 199);
+  assert.equal(more.publish.changes.length, 1, 'the add was not in that event');
+  // A list that another writer made longer is carried whole.
+  assert.equal(inside(cycle({ read: list('E0', many(230).map((x) => e(x))), log: [remove(it('n0'))] })).length, 229);
+});

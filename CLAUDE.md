@@ -135,23 +135,25 @@ A **reference repo with seven parts**, none of which is an application.
    **Other app makers have the link to this spec** (Chad, 2026-12-20), so a
    change to a rule adds a dated line with its reason to the `Changes` section
    at its end, in the same PR.
-7. **The Up Next queue draft.** `pc20-queue.md` — one private replaceable
-   event at kind `10334` that holds a user's play queue, so one app can add
-   an episode and another can play it. Reed asked for it (boostmebitch#523);
-   it was asked for as adding on onlyboosts.social and playing in
-   Boost Me Bitch. A **draft for Chad and Reed**, written 2026-12-05: no app
-   writes it yet. Chad settled three things that day — private (NIP-44 to
-   self), the item-first tag
-   `["i","podcast:item:guid:X","","podcast:guid:F"]` from the favorites
-   review's finding 2, and the number `10334` — so do not reopen them without
-   him. It reuses the favorites spec's rule 1 (trusted read) and rule 4
-   (carry) by reference and replaces its baseline with a per-device log of
-   changes plus a `previous` tag; read
-   `notes/pc20-queue-rationale.md#previous` before touching either. Reed has
-   not yet chosen between that design and add-request events; Chad will try
-   either if Reed wants it (2026-12-20). Its 29 vectors
-   are prose until the format is approved. Test events go only to the
-   sandbox test relay with throwaway keys, never to public relays.
+7. **The Up Next queue draft.** `pc20-queue.md` — two private events. The
+   **list**, kind `10334`, is replaceable and holds a user's play queue; the
+   **add note**, kind `8334`, is a regular event that asks for one add. Reed
+   asked for it (boostmebitch#523): add on onlyboosts.social, play in Boost Me
+   Bitch. A **draft for Chad and Reed**, written 2026-12-05, the note added
+   2026-12-25: no app writes either yet, and Reed has not answered on the note.
+   Chad settled five things; do not reopen them without him: private (NIP-44 to
+   self), the item-first tag `["i","podcast:item:guid:X","","podcast:guid:F"]`,
+   the number `10334` (2026-12-05), **an add app never writes the list, and only
+   the queue app deletes** (2026-12-25). So `remove` is not a word a note may
+   use; `move` may come, with a queue screen. The list reuses the favorites
+   spec's rule 1 (trusted read) and rule 4 (carry) by reference and replaces its
+   baseline with a per-device log of changes plus a `previous` tag; read
+   `notes/pc20-queue-rationale.md#previous` and `#taken` before touching either.
+   Its 50 vectors are in `conformance/queue.md`, run by
+   `node --test conformance/queue.test.mjs` against
+   `conformance/reference/queue.mjs` (adapter: `PC20_QUEUE_ADAPTER`; an add app
+   exports `roles = ['add']`). Test events go only to a local or sandbox test
+   relay with throwaway keys, never to public relays.
 
 Two pages sit outside those seven. `nip73-podcast-ids.md` is the how-to for a new
 developer, or their agent, who wants NIP-73 podcast tags in a Nostr app: the
@@ -558,7 +560,8 @@ and read the other one.
   `podcast:guid:F` at position 1 and turns one saved episode into a favorite
   of the whole show.
 - **Every kind here is self-assigned, not NIP-allocated**: 10333 for
-  favorites, 32333 for playlists, 3369 / 33369 / 23369 for playback events.
+  favorites, 32333 for playlists, 10334 and 8334 for the queue,
+  3369 / 33369 / 23369 for playback events.
   Say so wherever it matters, and keep the collision cost stated: relay filters are
   kind-scoped, so a later NIP landing on the same number would put two
   unrelated event types into every query either app makes.

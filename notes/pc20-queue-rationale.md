@@ -6,7 +6,8 @@ what was seen, what was measured, and what was considered and rejected.
 
 Every section is anchored so the spec can link to it.
 
-The spec is a draft written on 2026-12-05. **No app writes kind 10334 yet**, so
+The spec is a draft written on 2026-12-05; the add note, kind `8334`, was added
+on 2026-12-25. **No app writes kind 10334 or 8334 yet**, so
 read each rule as a decision with a named failure behind it, not as observed
 practice. Every claim about an app's code names the commit it was read at.
 
@@ -54,6 +55,159 @@ when you go to the other app is the read on load and on coming back into view;
 "make sure it's the new one before you write over it" is the trusted read of
 step 1, the stale-read stop of step 2 and the check of step 8.
 
+On 2026-12-25 Chad decided to build it, and changed who writes: OnlyBoosts sends
+a small add note, and only Boost Me Bitch writes the list. He told Reed so, with
+the reason, in
+[a comment on #523](https://github.com/ChadFarrow/boostmebitch/issues/523#issuecomment-8076820999).
+The next section says why.
+
+## Two roles
+<a id="two-roles"></a>
+
+Until 2026-12-25 this draft let every app read the list, add to it and write it
+back (design A). Reed preferred that in November, because OnlyBoosts already runs
+the same cycle for favorites. Chad chose add notes (design B), for one reason:
+**the queue is one event, and both apps sign with the listener's key.** No relay
+can tell the two apart, so no relay can stop a bug or an old copy in either one
+from wiping the queue. An app that never writes the list cannot do it by accident.
+
+What each design gives:
+
+| | the add app writes the list (A) | the add app sends a note (B) |
+|---|---|---|
+| worst bug in the add app | the whole queue is gone | a wrong episode at the bottom |
+| what the add app builds | trusted read, decrypt, merge, log, read-back | encrypt, sign, send, send again |
+| an add while the queue app is closed | on the list at once | waits up to 30 days for the queue app |
+| two presses at the same moment | one can be lost | two events; neither replaces the other |
+| kinds | one | two |
+
+The kinds make the rule something code can hold. OnlyBoosts signs only the kinds
+in `SITE_SIGN_KINDS` (`login-widget/src/lib/siteApi.js`,
+[`ReedBTC/onlyboosts@5e207f2`](https://github.com/ReedBTC/onlyboosts/blob/5e207f2/login-widget/src/lib/siteApi.js))
+and names the same kinds to a remote signer. `8334` goes on that list and `10334`
+stays off it.
+
+**Why `remove` is not a word.** "Only Boost Me Bitch deletes" is Chad's rule, not a
+technical limit. With notes, a wrong `remove` would cost one episode and not the
+queue, so the format could hold it. It needs his yes first. `move` is fine with him
+when an add app gets a queue screen; its details are left to that day, because the
+screen decides what they must say.
+
+## The add note
+<a id="note-kind"></a>
+
+**A regular event.** Kinds 1000 to 9999 are kept by relays, each event on its own
+([NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md)). A
+replaceable kind would let the second press of a minute replace the first.
+
+**Why `8334`.** Checked on 2026-12-25: it is not in the NIPs kind table
+(`nostr-protocol/nips@d391871`), not in the
+[registry of kinds](https://github.com/nostr-protocol/registry-of-kinds)
+(`@c3fb60f`), and not in any of the registry's 15 open pull requests. A read-only
+REQ for kinds `8334` and `10334` found no event of either on the ten relays that
+answered: nos.lol, relay.primal.net, relay.ditto.pub, relay.nostr.net, nostr.mom,
+nostr.wine, offchain.pub, relay.snort.social, relay.onlyboosts.social and
+purplepag.es. relay.damus.io and relay.mostr.pub did not connect. Its neighbour
+`8333` is "Onchain Zap", in the registry. As with every kind here, unregistered is
+not unused.
+
+**A tag array inside, like the list.** One parser reads both. It also passes the
+check that OnlyBoosts puts on every text it decrypts with the member's key: an
+array of string arrays (`isOwnListPlaintext`, the same file and commit).
+
+**The word inside, not outside.** Kind and date already say that the listener asked
+for something. A word outside would say what.
+
+**A shape that can grow.** The first tag is the word. A queue app that does not know
+it leaves the note alone, so a new word reaches old apps as nothing at all. That
+only works if `add` never changes its meaning, so it does not.
+
+### One press, one signed event
+<a id="one-press"></a>
+
+A `taken` tag knows a note by its id. An app that signs again to try again makes a
+second note with a second id. Take the first, play the episode, take the second:
+the episode is back. The signed bytes sent twice are one event on every relay.
+
+## The `taken` tags
+<a id="taken"></a>
+
+A note stays on the relays for 30 days, and each load of the queue app reads it.
+Something must say that it was dealt with, and every device of the listener must
+see it. So it is on the list.
+
+- **In the same event as the entry.** The two then live or die together. When
+  another device overwrites that event, the entry and the tag are both gone, and
+  the next cycle takes the note again. When it does not, both are there. An app
+  that wrote the tag first could lose an add; one that wrote the entry first
+  could add it twice.
+- **By note, not by episode.** A listener may want an episode again after they
+  played it. A second press is a second note.
+- **An episode that was there already needs one too.** Without it, the note would
+  bring the episode back as soon as it is played.
+- **Not a deletion of the note.** A kind `5` for each note costs one more
+  signature, and a relay may ignore it.
+- **16 hex characters** are 64 bits: enough that no two notes of one listener
+  match, and 48 bytes shorter than the whole id.
+
+**Why 31 days, and why nobody can take a note after its tag is gone.** A tag goes in
+an event signed at least 31 days after the note. Its `created_at` is at least that
+late. A device publishes over it only when its own clock is less than 10 minutes
+behind that date (step 7), and by such a clock the note is past 30 days. So a
+device with a slow clock is stopped by one rule or the other. The day between 30 and
+31 is much more than those 10 minutes; it costs one tag for one more day.
+
+**Why a tag is never dropped to make room.** The tag that goes is the one whose
+episode comes back. A note that waits costs the listener nothing they had.
+
+## A note among the listener's own changes
+<a id="note-time"></a>
+
+A device can be offline with changes in its log when a note arrives. Two cases look
+the same on the list, and only the time tells them apart:
+
+- `X` is on the queue. The listener presses "+ Queue" for `X` on the web at 10:00,
+  and deletes `X` on the offline phone at 11:00. They want it gone.
+- They delete it on the phone at 10:00, and press at 11:00. They want it.
+
+So the note goes among the changes at its own time. The clocks of two devices
+differ by seconds, and this needs no more than that. The one case where a few
+minutes matter is a sender with a fast clock: the note arrives "from 11:05", the
+listener sees it at 11:00 and deletes it at 11:01. Hence "or when this device
+first opened it, if that is earlier": nobody can act on an entry before their
+screen could show it.
+
+Notes are not kept in the log, because the `taken` tags already say what is still to
+do. That leaves nothing on the device that could disagree with the list.
+
+## Added from
+<a id="added-from"></a>
+
+Reed asked for a mark that says which app added an entry, and Chad said yes to it
+([#523](https://github.com/ChadFarrow/boostmebitch/issues/523)). The note names the
+app. But a second device of the listener, or the same one after a reload, would have
+to open the note again to know it, which is a request to the signer for one line of
+text. So the name goes on the entry, at position 4: 13 bytes for "OnlyBoosts". A
+reader that does not know it carries it, by the rule that was there already.
+
+Only an entry that came from a note has it. An entry with no name was added in the
+queue app itself.
+
+## A closed queue
+<a id="closed"></a>
+
+The add app shows its button when it finds the listener's kind `10334` event: no
+decrypt, no setting to share. So "Remove from Nostr" cannot just stop writing; the
+button would stay, and its notes would go nowhere.
+
+- **A last event, not a kind `5`.** A relay that misses the delete keeps serving the
+  old queue. A newer event of the same kind replaces it everywhere. The tag is the
+  one that [pc20-playlists.md](../pc20-playlists.md) uses for a deleted playlist.
+- **An empty queue is not a closed one.** A listener who played everything still
+  wants the button.
+- **The `taken` tags stay in it.** Without them, a listener who turns the sync on
+  again within 30 days gets back every episode they added in that time.
+
 ## A blind publish deletes what the other apps added
 <a id="blind-publish"></a>
 
@@ -79,15 +233,15 @@ not be.** Three facts decide it:
    `d` tag), and a *set* is one of many (a `d` tag, plus `title` and `image`).
    It pairs them by kind — `10003` bookmarks and `30003` bookmark sets — with
    the same items in both.
-2. **Who writes.** Every app the user plays in writes the queue, at every
-   finished episode. A playlist is usually written by its author, in one app,
+2. **Who writes.** The app the user plays in writes the queue, on each of their
+   devices, at every finished episode. A playlist is usually written by its author, in one app,
    now and then. The queue needs the [cycle](../pc20-queue.md#the-cycle);
    a playlist mostly does not.
 3. **What other apps do with it.** A queue stored as a playlist — a set with
    `d` `queue`, say — shows up in every playlist browser as a playlist, and a
    playlist editor that rebuilds its tags can drop or reorder its entries.
 
-Size separates them too. A queue of 50 items is about 8 KB encrypted. Chad's
+Size separates them too. A queue of 50 items is about 10 KB encrypted. Chad's
 MMM playlist — 2,086 `<podcast:remoteItem>` tags in
 [`docs/MMM-music-playlist.xml`](https://github.com/ChadFarrow/chadf-musicl-playlists/blob/86a5b9c/docs/MMM-music-playlist.xml)
 at `chadf-musicl-playlists@86a5b9c` — would be about 240 KB as `i` tags,
@@ -159,7 +313,8 @@ widget's signer, and a signer without NIP-44 is read-and-carry only there
 
 What it still costs:
 
-- **An add is a decrypt, an encrypt and a sign**, not only a sign.
+- **An add is an encrypt and a sign**, not only a sign. Taking it is a decrypt of
+  the note, then an encrypt and a sign for the list.
 - **An app whose signer has no NIP-44 cannot add.** It should say so.
 - **A NIP-55 signer cannot open the queue on a cold start** (see
   [Signers](#signers)).
@@ -168,6 +323,19 @@ What it still costs:
 - **No public mode.** Favorites allow both and pay for it in rules: the mode
   belongs to the list, a mode change is a merge, a claim retires with its
   entry. A queue with one mode needs none of them.
+
+### What is left to see from outside
+<a id="outside"></a>
+
+An add note is a public event with a private inside. Anyone can read the pubkey, the
+kind, the date, the expiration and the size, and so count the presses and date them.
+The kind itself says "this person uses a synced queue". An `alt` with the app's name
+would say where they were browsing, so it has none.
+
+The size says little. NIP-44 pads: a note with UUID guids is 160 bytes inside and
+304 outside, and so is any note from 129 to 160 bytes. A long item guid, such as a URL, moves
+it to the next step, so a note for a show with long guids can look different from
+the rest.
 
 ## The item comes first
 <a id="item-first"></a>
@@ -326,15 +494,31 @@ refuses an add at the cap. onlyboosts has no queue and no cap. If Boost Me
 Bitch cut a 60-entry list to 50 on its next publish, ten entries another app
 added would vanish. So a local cap refuses adds and carries the rest.
 
-The wire limit is 200 entries: about 33 KB of `content`, half of strfry's
-default event size. See [Sizes](#sizes).
+The draft of 2026-12-05 left the number to each app. Now an add app refuses at the
+same number that makes a note wait, so the spec names it: 50, which Reed accepted
+on #523. A join is the exception. When a second device brings its own queue, a
+refusal would delete episodes that the listener chose, so those go in up to 200.
+
+**A note that finds no room waits; it is not refused.** The listener saw "added" on
+another site. Nobody is there to read a refusal, and the next finished episode makes
+room.
+
+The wire limits are 200 entries and 300 `taken` tags. Both full, `content` is
+54,704 bytes, under strfry's default event size of 65,536. With 400 `taken` tags it
+would be 65,628, past it. 300 in 31 days is about ten adds a day from other apps.
+See [Sizes](#sizes).
 
 ## Relays
 <a id="relays"></a>
 
 Two apps that read and write different relays do not see each other's
 changes. The only set both can work out on their own is the user's NIP-65
-write relays, so the spec makes that the base. The defaults today, from the
+write relays, so the spec makes that the base. A user with no NIP-65 list needs
+more, so three relays are named for everybody: nos.lol, relay.primal.net and
+relay.ditto.pub. All three answered a REQ for both kinds on 2026-12-25. **An answer
+to a read is not a yes to a write**: whether they store the kinds is not measured,
+because that takes a real event. relay.fountain.fm closed both REQs with "kinds not
+supported", so it is no use here. The defaults on 2026-12-05, from the
 [favorites review](pc20-favorites-review-2026-11-29.md) and onlyboosts
 `favorites-read.js` at `016bfea`:
 
@@ -345,8 +529,6 @@ write relays, so the spec makes that the base. The defaults today, from the
   relay.mostr.pub, plus NIP-65. It stopped reading relay.damus.io on
   2026-10-30, when that relay answered nothing; it still publishes there.
 - **Both read only nos.lol and relay.primal.net by default.**
-- relay.fountain.fm refused kind `10333` ("kinds not supported") and will
-  probably refuse `10334`. Not measured.
 
 ## Signers
 <a id="signers"></a>
@@ -357,6 +539,10 @@ for every request and shows the plaintext on its approval sheet. So a NIP-55
 user opens the queue with a button, as Boost Me Bitch's favorites unlock
 already works. A NIP-07 extension or a NIP-46 bunker can decrypt without
 leaving the app; whether Clave asks for each request was not checked.
+
+Each add note is one more decrypt. That is why the list names a taken note by its
+id, outside the note: a device can skip it without opening it. And why a device
+keeps what each note said.
 
 ## Sizes
 <a id="sizes"></a>
@@ -374,18 +560,31 @@ plaintext. NIP-44 v2 pads, adds 67 bytes, and is base64.
 | 300 | 35,401 | 54,704 |
 | 500 | 59,001 | 87,472 |
 
+Computed on 2026-12-25: "OnlyBoosts" at position 4 makes an entry 130 bytes, and a
+`taken` tag is 42.
+
+| entries, all with a name | `taken` tags | plaintext | `content` |
+|---|---|---|---|
+| 50 | 0 | 6,551 | 9,648 |
+| 50 | 30 | 7,811 | 11,012 |
+| 50 | 300 | 19,151 | 27,396 |
+| 200 | 300 | 38,801 | 54,704 |
+| 200 | 400 | 43,001 | 65,628 |
+
+An add note is 160 bytes of plaintext and 304 of `content`.
+
 The 60,000-byte plaintext limit falls at about 508 entries. Item guids that are
 URLs make each entry longer, so the limit comes sooner.
 
 ## Considered and rejected
 <a id="rejected"></a>
 
-- **Add requests (design B).** Apps that show the queue write the list; an app
-  that only adds publishes a small "add X" event, and the next queue app folds
-  it in. The adder can never damage the list. Rejected as the default because
-  an add from onlyboosts would not appear until Boost Me Bitch next ran, the
-  format needs two kinds, and requests need an expiry. It is the fallback if
-  Reed prefers it.
+- **Every app writes the list (design A).** The draft until 2026-12-25. See
+  [Two roles](#two-roles).
+- **The whole queue in the note.** An add app would send the list as it should be.
+  That is design A again, with one more event.
+- **A `taken` list in an event of its own.** The entry and the tag could then be
+  lost apart, which is the one thing they must not do.
 - **One event per entry (design C).** An addressable event per item, with a
   rank tag for order. No write is lost between apps. Rejected: a queue of 50 is
   50 events, a clear or a reorder is many signatures — a NIP-46 or NIP-55
@@ -397,45 +596,44 @@ URLs make each entry longer, so the limit comes sooner.
 - **Kind `30078`, kind `10333`, NIP-51 lists.** See [Its own kind](#kind).
 - **An append-only log of change events.** Every load replays them, it still
   needs a snapshot to compact, and a wrong clock reorders an add and a remove.
-- **An "added by" field.** It would let Boost Me Bitch say "added from
-  onlyboosts". Not needed to sync; left out of the first version.
 
 ## Who would build what
 <a id="adoption"></a>
 
-Read on 2026-12-05. Nothing below has run; re-read the code before trusting a
-line number.
+Read on 2026-12-25. Nothing below has run; re-read the code before trusting a
+name.
 
-**Boost Me Bitch** (`f23ac5bc`). Today the queue is local only
-(`bmb:listen_queue:<npub>`), ordered, at most 50. It would need: a module that
-reads, writes and applies changes; the log and the read-back; a read on load
-and on focus, and a live subscription; a batch lookup of the entries, keeping
-any that do not resolve; a union of a signed-out queue with the synced one at
-sign-in; items with no feed guid kept on the device; the signer checks, with a
-button for NIP-55; tests against a test relay with a throwaway key.
+**Boost Me Bitch**, the queue app (`ui-batch` at `c909ee15`). Today the queue is
+local only (`bmb:listen_queue:<npub>`), ordered, at most 50. It would need: a module
+that reads, applies and writes; the log and the read-back; a read on load and on
+focus, and a live subscription; a batch lookup of the entries, keeping any that do
+not resolve; the switch, on and off; items with no feed guid kept on the device; the
+signer checks, with a button for NIP-55; tests against a test relay with a throwaway
+key. Two things in its code differ from this format:
 
-**onlyboosts** (`016bfea`). It has no queue and no player that lasts across
-pages (`assets/js/player.js`: every link is a full page load). Its episode
-page holds both guids (`EPISODE.itemGuid`, and `EPISODE.guid` sent as
-`podcastGuid` in `assets/js/episode-page.js`). It would need: an "Add to Up
-Next" button where both guids are known and the user is signed in; a trusted
-read with `favorites-read.js`; decrypt, append if absent, encrypt; publish
-with the `created_at` rule; the log kept across page loads until the add is
-confirmed. Its signing still uses the device clock for favorites
-(`favorites-sync.js`, the `created_at` line).
+- `storage.listenQueue` cuts the queue at `LISTEN_QUEUE_CAP` when it reads it
+  (`lib/storage.ts`), and drops an item with no audio address. A join past 50 would
+  lose items, and so would an entry that did not load yet.
+- `epKey` (`lib/util.ts`) tells items apart by the item guid alone. Here an item is
+  the pair.
+
+**OnlyBoosts**, the add app (`main` at `5e207f2`). It has no queue. Its episode page
+holds both guids (`assets/js/episode-page.js`). It would need: a "+ Queue" button
+where both guids are known and the listener's kind `10334` event is there; the
+note, encrypted and signed; the signed event kept until a relay takes it; `8334` in
+`SITE_SIGN_KINDS`. The permissions that it asks of a remote signer name kinds to
+sign and no `nip44_encrypt` (`signerPerms`, `login-widget/src/lib/siteApi.js`), so a
+signer may ask the listener at the encrypt step.
 
 ## Open questions
 <a id="open-questions"></a>
 
-- **Design A or B** — Reed's call. **A** (this spec): every app reads the one
-  queue, adds to it, and writes it back. **B**: onlyboosts writes a small
-  "add this episode" event, and Boost Me Bitch folds it into the queue the next
-  time it runs; only Boost Me Bitch writes the queue. A shows an add in Boost
-  Me Bitch at once; B means onlyboosts can never damage the queue, but needs a
-  second kind and an expiry. Chad will try either if Reed wants it
-  (2026-12-20). See [design B](#rejected).
-- **One default relay set** for both apps, beyond NIP-65.
-- **How Boost Me Bitch shows an add that arrives while it plays.**
+- **Reed has not answered on the add note**: only the button for now, or a queue
+  screen; where the button goes; and whether OnlyBoosts Radio needs the queue
+  ([#523](https://github.com/ChadFarrow/boostmebitch/issues/523)).
+- **`move`**: what a queue screen needs it to say.
+- **`remove`**: Chad decides, if a queue screen asks for it.
+- **Whether the three named relays store both kinds.** A read cannot show it.
 - **When playlists write the same item tag.** Since 2026-12-21
   ([PR 65](https://github.com/ChadFarrow/PC20-Nostr/pull/65)) every reader of a
   playlist reads a song in both orders, and the item-first one is this queue's

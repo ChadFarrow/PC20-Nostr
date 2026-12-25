@@ -190,16 +190,19 @@ what eight repos write today, and
 why each rule is there.
 
 **[pc20-queue.md](pc20-queue.md)** keeps one Up Next queue across apps: add an
-episode in one, play it from the queue in another. One replaceable event at
-kind `10334`, private (NIP-44 to your own key), its entries in play order:
+episode in one, play it from the queue in another. The queue is one replaceable
+event at kind `10334`, and only the app that plays it writes it. Any other app
+sends an "add this" note, a small event of its own at kind `8334`. Both are
+private (NIP-44 to your own key), and both name an episode the same way:
 
 ```json
 ["i","podcast:item:guid:cc59b81e-28a0-4e55-a457-54285c06830a","","podcast:guid:bfd4d7c4-eec0-5f6b-90b0-c1eae84b2392"]
 ```
 
-Every app may write it and it drains at every finished episode, so each writer
-replays its own changes onto what it reads, and a `previous` tag tells a lost
-add from an episode another device already played. No app writes it yet.
+An app that only adds never touches the queue itself, so a bug there cannot wipe
+it. The list names the notes it took, so an episode already played does not come
+back. Its 50 vectors run with `node --test conformance/queue.test.mjs`. No app
+writes it yet.
 [notes/pc20-queue-rationale.md](notes/pc20-queue-rationale.md) says why each
 rule is there, and why a queue is not a playlist.
 
@@ -238,5 +241,6 @@ only when it is written into the spec and its vectors.
 ## Working on this repo
 
 → **[CLAUDE.md](CLAUDE.md)**. `catalog/check-recipes.sh`,
-`catalog/check-drift.sh`, `node --test conformance/vectors.test.mjs` and
-`node --test conformance/playlists.test.mjs` decide whether a change may land.
+`catalog/check-drift.sh`, `node --test conformance/vectors.test.mjs`,
+`node --test conformance/playlists.test.mjs` and
+`node --test conformance/queue.test.mjs` decide whether a change may land.

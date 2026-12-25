@@ -1,0 +1,251 @@
+# The 50 queue vectors
+
+Behaviors a conforming app must pin for the Up Next queue: the list, kind
+`10334`, and the add note, kind `8334`. They are executable in
+[`queue.test.mjs`](queue.test.mjs):
+
+```bash
+node --test conformance/queue.test.mjs
+```
+
+The rules they pin are in [`../pc20-queue.md`](../pc20-queue.md), a **draft**; the
+reasons are in
+[`../notes/pc20-queue-rationale.md`](../notes/pc20-queue-rationale.md). They are
+numbered apart from the favorites and the playlist vectors.
+
+## Point it at your app
+
+```bash
+PC20_QUEUE_ADAPTER=./scripts/queue-adapter.mjs \
+  node --test ../PC20-Nostr/conformance/queue.test.mjs
+```
+
+Your module exports the functions in [`queue-adapter.d.ts`](queue-adapter.d.ts),
+by role. **An app that only adds exports three and `roles = ['add']`**; it is not
+asked for a merge:
+
+| role | functions | vectors |
+|---|---|---|
+| `add` | `newest`, `addNote`, `offer` | 13, 46, 47 |
+| `queue` | `newest`, `plan`, `mayPublish`, `settle` | all but 46, 47 |
+
+All are pure. Your shim checks signatures, encrypts and decrypts: an event
+reaches `plan` beside its plaintext, and leaves it as a plaintext and tags to sign.
+Without the variable, the suite runs against
+[`reference/queue.mjs`](reference/queue.mjs), which is authored, not extracted: no
+app runs it.
+
+**What the suite cannot see.** Real NIP-44 and real signatures; which relays you
+read, and whether a read earns your trust (a `null` read is your verdict); the
+waits (3 seconds after a change, the read-backs, the random wait after a note); that
+an add app sends the same signed bytes again; that a signer is asked once per note;
+anything on screen. Test those in your app, against a local relay, with throwaway
+keys.
+
+## The list: 1 to 29
+
+Letters are item pairs. `A` is item `a` in feed `F`. `E0`, `P`, `O` and `G1`
+are events; their `previous` is written newest first. The mark is the newest event
+this device has read, or had accepted.
+
+| # | Input | Expected |
+|---|---|---|
+| 1 | read `[A, B]`; log `add C` | publish `[A, B, C]`; `previous` names the read event |
+| 2 | read `[A, B]`; log `add B` | publish nothing; drop the change |
+| 3 | read `[(F1,x), (F2,x)]`; log `remove (F1,x)` | publish `[(F2,x)]` |
+| 4 | read `[A, U, B]`, `U` = `["i","podcast:guid:F","podcast:item:guid:x"]`; log `remove A`, `add C` | publish `[U, B, C]`, `U` byte for byte |
+| 5 | read `["i","podcast:item:guid:x","https://h.example/a.mp3","podcast:guid:f"]`; log `add C` | the entry is `(f,x)`, carried with its hint; `C` is written with `""` |
+| 6 | read `["i","podcast:item:guid:x"]` | unreadable: carried, not played, no feed guessed |
+| 7 | read `podcast:guid:ABCD…`; log `add` the same item with `podcast:guid:abcd…` | publish nothing |
+| 8 | read 120 entries; log `remove` one | publish 119 entries; an add by the listener is refused, as at 50, and not at 49 |
+| 9 | `E0 = [A]`. This device publishes `P = [A, X]`, previous `E0`. Another app publishes `O = [A, Y]`, previous `E0`, and `O` wins. This device reads `O` | `P` is not in `O`'s `previous`: publish `[A, Y, X]`, previous `O, E0` |
+| 10 | this device publishes `P = [A, X]`. Another device reads `P`, plays `X` and publishes `G1 = [A]`, previous `P, …`. This device reads `G1` | `G1` names `P`: the add is done. Publish nothing; `X` stays off |
+| 11 | the mark is an event at `created_at` 1000; a read returns one at 990, or one at 1000 with a higher id | stale: stop the cycle; read again later |
+| 12 | the read event's `created_at` is 5 s ahead of the clock / 1 hour ahead | `created_at` = read + 1 / publish nothing, and say so |
+| 13 | two events, the same `created_at` | the one with the lower id is the queue |
+| 14 | decrypt fails, or the plaintext is `{}` | publish nothing; say the queue could not be opened |
+| 15 | the tags hold `["i","podcast:item:guid:x","","podcast:guid:f"]` | not played, not moved into `content`, carried; new entries go in `content` |
+| 16 | the read list re-encrypted, nothing changed | publish nothing |
+| 17 | the user moved `K` after `A`, above `A` was `H`; another device removed `A` | `K` goes right after `H`; with `H` gone too, to the top |
+| 18 | the user clears, having seen `[A, B]`; another app added `C` meanwhile, so the read is `[A, B, C]` | publish `[C]` |
+| 19 | the last entry is removed | `content` `""` |
+| 20 | an item guid holds `?` | the plaintext holds `\u003f` |
+| 21 | the plaintext would pass 60,000 bytes | publish nothing; say so |
+| 22 | no event in hand; two relays answered empty, a third reached relay stayed silent | rule 1 of the favorites spec: not trusted, publish nothing |
+| 23 | this device publishes `P = [A, X]`, built on `E0`, and its read-back 2 s later returns `P`, because `O` has not reached those relays yet. Another writer read `E0`, checked again just before `P` reached it, and publishes `O = [A, Y]` 1 s after `P`; `O` wins | at 2 s the add is not final (`P` is under 30 s old); the read 30 s later returns `O`, which does not name `P`: publish `[A, Y, X]` |
+| 24 | this device read `E0` and asked the signer; it answered 40 s later; meanwhile `P` arrived | throw the signed event away; run the cycle on `P` |
+| 25 | an `add X` was sent in `P` two hours ago and never confirmed; the read holds 10 `previous` values, none `P`, and lacks `X` | the add is final: drop it; `X` stays off |
+| 26 | the publish of `P` got no `OK` `true` from any relay read | the change stays unsent; the mark stays; the next cycle applies it again, and drops it if it changes nothing |
+| 27 | a sent `add X` is in the log; a read returns a stale copy, older than the mark, that holds `X` | stop the cycle: the add is neither confirmed nor dropped |
+| 28 | every read for a minute returns an event older than the mark | send the mark event again, unchanged; the next read is fresh, or the app says the relays refused it |
+| 29 | as 23, but the signer held `P` for 2 minutes, so `P`'s `created_at` is 2 minutes old when a relay accepts it | the 30 s count from the `OK`: the read-back 2 s later still does not make the add final |
+
+## The add note, in the queue app: 30 to 45
+
+`N` is a note that asks for `X` from OnlyBoosts; `t(N)` is its `taken` tag;
+`X·OB` is the entry of `X` with that name at position 4.
+
+| # | Input | Expected |
+|---|---|---|
+| 30 | read `[A]`; note `N` | publish `[A, X·OB, t(N)]`, nothing about it in the public tags; several notes go in oldest first; one that two relays sent counts once; a later `add C` goes above `t(N)` |
+| 31 | read `[A, t(N)]`; note `N`, opened or not | publish nothing. And `remove X` on `[A, X·OB, t(N)]` publishes `[A, t(N)]` |
+| 32 | as 31, and a second note for `X` with another id | publish `[A, X·OB, t(N), t(N2)]` |
+| 33 | read `[X·OB, A]`; a note for `X`, its feed guid in capitals, from another app | publish `[X·OB, A, t(N)]`: same place, same bytes. When `X` is then removed, it stays off |
+| 34 | read 50 entries; two notes | publish nothing; both wait, the older one first. With one entry removed in the same cycle: the older one goes in. A note for an entry that is there is taken. An unreadable entry does not count. The listener's own adds in a join are not refused |
+| 35 | a note with the word `remove`, `move`, `clear`, `Add` or `""`; one with no word; one whose word is not the first tag | publish nothing, no `taken` tag, not waiting; the entry it names is still there. An `add` with a tag it does not define is taken |
+| 36 | a note that does not decrypt; that holds no array of string arrays; no `i` tag, half an entry, or two items | as 35, and the listener's own change and a good note in the same cycle still go |
+| 37 | a note 601 s ahead of the clock | publish nothing, no `taken` tag; one second later it is taken |
+| 38 | a note 30 days old, with any `expiration` or none; a younger one whose `expiration` has passed | publish nothing. One second younger than 30 days, with no `expiration`: taken |
+| 39 | `taken` tags for notes 31 days old and one second younger | nothing to publish; at the next publish the older one goes and the younger one stays, values after position 2 included |
+| 40 | two devices read `E0`, both take `N`, both publish | the loser reads the winner: publish nothing, one `X`. A winner that never saw `N`: take it again |
+| 41 | read `[X, A]`; `N` pressed 10 minutes ago; log `remove X`, made after the press / before it | `[A, t(N)]` / `[A, X·OB, t(N)]`. A move of `X` that followed its arrival works. With the sender's clock 5 minutes fast, a removal made after this device showed `X` still wins |
+| 42 | a note signed by another key; another kind | publish nothing |
+| 43 | 300 `taken` tags in date; 200 entries; a plaintext near 60,000 bytes; each with a note | the note waits, the listener's own change goes, and no `taken` tag is dropped early. `taken` tags past 31 days do not count |
+| 44 | a note whose `i` tag has a hint, capitals in the feed guid and a fifth value; a `client` of 0, 40 and 41 characters, or none | the entry is built new: no hint, lower case, no fifth value but the name; no name past 40 characters |
+| 45 | the listener turns the sync off everywhere, and on again | off: no entries, the `taken` tags, tags `alt`, `previous`, `["deleted","1"]` only. Another device that reads it publishes nothing and keeps its log. On: `deleted` goes, `N` is not taken again. On with an empty queue still publishes |
+
+## The add app: 46 and 47
+
+| # | Input | Expected |
+|---|---|---|
+| 46 | a press on an episode whose item guid holds `?` and whose feed guid has capitals | kind `8334`; tags `alt` and `expiration` = `created_at` + 30 days, nothing else; inside `["action","add"]` first, the entry in lower case with an empty hint, `client`; `\u003f` for `?`. With a guid missing: no note |
+| 47 | the listener's newest `10334` event: none; closed; there but not opened; opened | hidden; hidden; `+ Queue`; and opened: "in your queue" when the pair is on it, else "full" at 50 item entries, else `+ Queue` |
+
+## The list again: 48 to 50
+
+Found while the prose became code.
+
+| # | Input | Expected |
+|---|---|---|
+| 48 | the mark is there; a read finds no event at all | stale, as 11: stop the cycle |
+| 49 | a change made while the signer held `P` | not sent in `P`: when `P` confirms, that change is still in the log, and goes out next |
+| 50 | read 200 entries; log `add X` | publish nothing; the add stays in the log, unsent. A longer list from another writer is carried whole |
+
+## The suite is mutation-tested
+
+Each row below was applied to the reference on 2026-12-25 and the suite was run
+against the broken copy. Every vector is killed by at least one row. A new vector
+earns a row here before it lands: break the reference on purpose and confirm yours
+is what fails.
+
+| Break the reference this way | Vectors that catch it |
+|---|---|
+| Publish the log over an empty list, ignoring the read | 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 17, 18, 19, 20, 21, 23, 25, 26, 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 43, 45, 49, 50 |
+| Add at the top | 1, 4, 5, 6, 7, 9, 15, 20, 23, 25, 26, 30, 32, 34, 36, 37, 39, 40, 41, 43, 49 |
+| Add an item that is there again | 2, 7, 23, 26, 33, 34 |
+| Key on the item guid alone | 3, 47 |
+| Compare feed guids exactly | 7, 33, 47 |
+| Compare item guids case-blind | 3 |
+| Write the feed guid as it came | 7, 44, 46 |
+| Drop unreadable entries | 4, 6, 43 |
+| Rebuild an entry from its pair when it is read | 5, 7, 33 |
+| Accept an entry with an empty half | 6 |
+| Read a malformed taken tag as one | 6 |
+| Cut the list to 50 on publish | 8, 34, 50 |
+| Never say full | 8 |
+| Full only past 50 | 8 |
+| Never write previous | 1, 9, 15, 45 |
+| Name only the event read in previous | 1, 9 |
+| Let previous grow past 10 | 1 |
+| Ignore previous when confirming | 10 |
+| Confirm as soon as a relay said OK | 9, 23, 25, 26, 29 |
+| Confirm our own event at once | 23, 29 |
+| Never confirm on our own event | 23, 29, 49 |
+| Count the 30 s from created_at | 29 |
+| No default for a full chain | 25 |
+| Confirm on a short chain | 25 |
+| Confirm on a full chain at once | 25 |
+| Ignore the mark | 11, 27, 28, 48 |
+| Compare the mark by created_at alone | 11 |
+| Read no event as an empty queue, whatever the mark says | 48 |
+| Never send the mark again | 28 |
+| Send the mark again at the first stale read | 11, 28 |
+| Sign with the device clock alone | 12 |
+| Follow an event any distance ahead | 12 |
+| Break a created_at tie to the higher id | 11, 13, 24 |
+| Take the first event that arrives | 13 |
+| Read an unopened queue as empty | 14 |
+| Accept any JSON array | 14 |
+| Drop the public tags | 15 |
+| Carry the old alt and previous too | 1, 9, 15 |
+| Always publish | 2, 3, 7, 10, 16, 17, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 42, 43, 45, 50 |
+| Compare the plaintext as it came | 16, 39 |
+| Put a move under the last entry named | 17 |
+| Put a move whose neighbours are gone at the end | 5, 17, 41 |
+| Encrypt [] for an empty queue | 19, 45 |
+| Leave a literal ? | 20, 46 |
+| No byte limit | 21 |
+| Count characters, not bytes | 21 |
+| Read an untrusted read as empty | 22 |
+| Publish what was signed, whatever arrived | 24, 40 |
+| Publish over the first queue of another device | 24 |
+| Throw a signed event away for an old copy | 24 |
+| Count an event no relay took as sent | 26 |
+| Raise no mark after a publish | 23 |
+| Count every change in the log as sent | 49 |
+| Keep an unsent change that does nothing | 2, 26 |
+| Drop a sent change that does nothing | 23, 26, 29 |
+| Drop an add that 200 entries refuse | 50 |
+| Say an add that had no room was in the event | 50 |
+| No limit of 200 | 43, 50 |
+| Ignore the notes | 30, 32, 33, 34, 35, 36, 37, 38, 40, 41, 43, 44 |
+| Write no taken tag | 30, 32, 33, 34, 35, 36, 37, 40, 41, 43 |
+| Ignore the taken tags | 31, 32, 33, 40, 45 |
+| Put the taken id in the public tags | 30 |
+| Take notes in the order they arrive | 30, 34 |
+| Take a note once per relay that sent it | 30 |
+| Write entries after the taken tags | 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 43, 44, 45 |
+| Remember taken episodes, not taken notes | 32, 43 |
+| Leave a note for an episode that is there untaken | 33, 34, 41 |
+| Take a note into a full queue | 34 |
+| Mark a note taken that had no room | 34, 43 |
+| Make a note for an episode that is there wait for room | 34, 41 |
+| Count unreadable entries toward the 50 | 34, 47 |
+| Refuse the listener's own replayed add at 50 | 34 |
+| Take the newest waiting note first | 30, 34 |
+| Read any word as add | 35 |
+| Find the word anywhere in the note | 35 |
+| Carry out a remove note | 35 |
+| Refuse an add note with a tag it does not know | 35 |
+| Take the first of two items | 36 |
+| Stop the cycle at a note that does not open | 36 |
+| Take a note from the future | 37 |
+| Refuse any note ahead of the clock | 37, 41 |
+| Trust the expiration alone | 38 |
+| Ignore a shorter expiration | 38 |
+| Refuse a note with no expiration | 38 |
+| Never drop a taken tag | 39, 43 |
+| Drop a taken tag at 30 days | 39 |
+| Publish to drop an old taken tag | 39 |
+| Rebuild a taken tag from its two values | 39 |
+| Take the notes after the log | 36, 41 |
+| Take the notes before the log | 41 |
+| Trust the sender's clock over our own screen | 41 |
+| Take anybody's note | 42 |
+| Take any kind | 42 |
+| No limit on taken tags | 43 |
+| Count expired taken tags toward the 300 | 43 |
+| Take a note that 200 entries refuse | 43 |
+| Let a note push the queue past the byte limit | 43 |
+| Copy the note's entry as it came | 30, 32, 33, 34, 35, 36, 37, 40, 41, 43, 44 |
+| Leave the app's name out | 30, 32, 34, 35, 36, 37, 40, 41, 44 |
+| Take a name of any length | 44 |
+| Cut a taken name at 39 | 44 |
+| Write over a closed queue | 45 |
+| Keep the deleted tag after the switch goes on | 45 |
+| Lose the taken tags when the queue closes | 45 |
+| Leave the entries in a closed queue | 45 |
+| Carry public tags into a closed queue | 45 |
+| Publish no empty queue when the switch goes on | 45 |
+| Publish at every press of on | 45 |
+| Close a queue that is not there | 45 |
+| Say the word outside | 46 |
+| Write no expiration | 46 |
+| Write a note with no feed guid | 46 |
+| Put the word last | 46 |
+| Show the button with no queue | 47 |
+| Show the button on a closed queue | 47 |
+| Show the button with half a pair | 47 |
+| Hide the button when the queue does not open | 47 |
+| Say full before there | 47 |
+| Never refuse at 50 in the add app | 47 |
