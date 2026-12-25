@@ -1,11 +1,11 @@
-// Reference reader for kind 30333 (pc20-playlists.md).
+// Reference reader for kind 32333 (pc20-playlists.md).
 //
 // AUTHORED, NOT EXTRACTED. No app runs this file. It exists so the vectors in
 // ../playlists.test.mjs have something to run against, and so a stranger can
 // read one complete reader. Pure: no relay, no signer, no clock, no network.
 // A feed reaches it as data ({status, body}), fetched by the caller.
 
-export const KIND = 30333;
+export const KIND = 32333;
 
 const SHOW = 'podcast:guid:';
 const ITEM = 'podcast:item:guid:';
@@ -16,14 +16,18 @@ const first = (tags, name) => {
   return t && typeof t[1] === 'string' ? t[1] : undefined;
 };
 
-/** The song one `i` tag names, or null. Positions 1 and 2 only. */
+/**
+ * The song one `i` tag names, or null. Two orders, told apart by position 1:
+ *   feed-first  ["i", "podcast:guid:F", "podcast:item:guid:X"]
+ *   item-first  ["i", "podcast:item:guid:X", <URL hint>, "podcast:guid:F"]
+ */
 function song(tag) {
-  if (tag[0] !== 'i' || tag.length < 3) return null;
-  const [, one, two] = tag;
-  if (typeof one !== 'string' || typeof two !== 'string') return null;
-  if (!one.startsWith(SHOW) || !two.startsWith(ITEM)) return null;
-  const feedGuid = one.slice(SHOW.length);
-  const itemGuid = two.slice(ITEM.length);
+  if (tag[0] !== 'i' || typeof tag[1] !== 'string') return null;
+  const [feed, item] = tag[1].startsWith(ITEM) ? [tag[3], tag[1]] : [tag[1], tag[2]];
+  if (typeof feed !== 'string' || typeof item !== 'string') return null;
+  if (!feed.startsWith(SHOW) || !item.startsWith(ITEM)) return null;
+  const feedGuid = feed.slice(SHOW.length);
+  const itemGuid = item.slice(ITEM.length);
   return feedGuid && itemGuid ? { feedGuid, itemGuid } : null;
 }
 
@@ -97,11 +101,26 @@ export function isDeleted(ev, kind5s = []) {
 
 // --- the feed side -----------------------------------------------------------
 
-/** The channel header: everything before the first <item>, with every liveItem cut out. */
+/**
+ * The feed with every `<` a real one: a comment is dropped, and a CDATA section
+ * becomes the escaped text it stands for. Without this, a tag that a description
+ * only writes about reads as a tag, and a `</podcast:liveItem>` inside a live
+ * item's text ends it early and hands its `<podcast:txt>` to the channel.
+ */
+function markupOnly(xml) {
+  return xml.replace(/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)/g, (_, cdata = '') =>
+    cdata.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+}
+
+/**
+ * The channel header: everything before the first <item>, with every liveItem cut
+ * out. A live item that never closes takes the rest with it.
+ */
 function channelSlice(xml) {
-  const i = xml.search(/<item[\s>]/);
-  const head = i === -1 ? xml : xml.slice(0, i);
-  return head.replace(/<podcast:liveItem[\s\S]*?<\/podcast:liveItem>/g, '');
+  const plain = markupOnly(xml);
+  const i = plain.search(/<item[\s>]/);
+  const head = i === -1 ? plain : plain.slice(0, i);
+  return head.replace(/<podcast:liveItem[\s\S]*?(?:<\/podcast:liveItem>|$)/g, '');
 }
 
 const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')

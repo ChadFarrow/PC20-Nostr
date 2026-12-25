@@ -41,6 +41,15 @@ taken from a site. Both say so in their first line.
 [`catalog/recipes/index.json`](catalog/recipes/index.json) lists every recipe
 in one file. The code is MIT ([LICENSE](LICENSE)).
 
+## Tag Nostr events with podcast IDs
+
+**[nip73-podcast-ids.md](nip73-podcast-ids.md)** is the how-to for a Nostr app
+that wants to say which podcast, episode or song an event is about: where the
+feed and item GUIDs come from, how to get a Podcast Index API key, which
+[NIP-73](https://github.com/nostr-protocol/nips/blob/master/73.md) tags to
+write on a note, a like, a comment or a zap, and how to read them back. Start
+there if you are new to this. It defines nothing of its own.
+
 ## The specs
 
 **Only the three specs under Normative define anything an implementation has
@@ -135,14 +144,14 @@ read first: per-track receipts under a listener's own key are a public
 timestamped listening history, and "share my boosts" is not consent for it.
 
 **[pc20-playlists.md](pc20-playlists.md)** is one addressable event per music
-playlist, at kind 30333. A playlist that lives only on Nostr carries its songs.
+playlist, at kind 32333. A playlist that lives only on Nostr carries its songs.
 A playlist that is already a `musicL` RSS feed carries a pointer instead — the
 feed URL, the feed's GUID, a title and a cover — so the songs have one copy and
 the event is the signal that the feed changed:
 
 ```json
 {
-  "kind": 30333,
+  "kind": 32333,
   "content": "",
   "tags": [
     ["d", "7c0e9a52-3f1d-4b8e-a6c2-91d4e0b7f315"],
@@ -155,8 +164,9 @@ the event is the signal that the feed changed:
 ```
 
 Anyone can sign an event that names any feed, so a reader trusts a pointer only
-when the feed's own channel names the key that signed it. No app writes the
-pointer yet. Its 10 reader vectors run the same way as the favorites ones:
+when the feed's own channel names the key that signed it. Boost Me
+Bitch writes the pointer on its alpha site, and one is
+[on public relays](pc20-playlists.md#a-live-example) to read. Its 12 reader vectors run the same way as the favorites ones:
 `node --test conformance/playlists.test.mjs`.
 
 ### Draft — under review, not yet normative

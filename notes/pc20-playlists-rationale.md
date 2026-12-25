@@ -12,19 +12,27 @@ and `2e333c04` (`main`): the design
 `docs/superpowers/specs/2026-12-14-nostr-only-playlists-design.md`, the event
 module `lib/nostr/playlist-event.ts`, and the feed writer
 `lib/community/feed-doc.ts`. Chad's answers to the nine questions of the plan
-"playlist directory and the Nostr update signal", 2026-12-16. No app writes the
-pointer form yet, so nothing below was measured on a pointer in production.
+"playlist directory and the Nostr update signal", 2026-12-16. No app wrote the
+pointer form then, so nothing below was measured on a pointer in production.
+**Since 2026-12-20** Boost Me Bitch writes it on its alpha site
+(`boostmebitch@b100184f`), and one event, the spec's
+[live example](../pc20-playlists.md#a-live-example), was read back from four
+relays and is trusted against its feed. That is one maker and one playlist, not
+a measurement of the format at any scale.
 
 ---
 
 ## A pointer, not a copy
 <a id="pointer-not-copy"></a>
 
-Kind `30333` began as a Nostr-only playlist: one signed event that is the whole
-playlist, with no server and no feed (Boost Me Bitch design, 2026-12-14). Then
-the same design added a "Nostr copy" of every RSS playlist that an account
-saves: every song as an `i` tag, plus an `r` tag naming the feed. That copy runs
-on Boost Me Bitch's alpha site only, behind `NEXT_PUBLIC_NOSTR_PLAYLISTS`.
+This format began, at kind `30333`, as a Nostr-only playlist: one signed event
+that is the whole playlist, with no server and no feed (Boost Me Bitch design,
+2026-12-14). Then the same design added a "Nostr copy" of every RSS playlist
+that an account saves: every song as an `i` tag, plus an `r` tag naming the
+feed. That copy ran on Boost Me Bitch's alpha site only, behind
+`NEXT_PUBLIC_NOSTR_PLAYLISTS`, until the pointer replaced it there on 2026-12-20.
+A copy that is still on a relay has an `r` tag and no feed-GUID `i` tag, so a
+reader takes it as a pointer and refuses it until its maker saves again.
 
 The copy has three costs:
 
@@ -38,12 +46,12 @@ The copy has three costs:
 
 Three ways were weighed on 2026-12-16:
 
-| | A. Keep the copy | B. A pointer form of `30333` | C. A second kind for pointers |
+| | A. Keep the copy | B. A pointer form of the same kind | C. A second kind for pointers |
 |---|---|---|---|
 | An RSS playlist's event | every song, plus `r` | `r`, the GUID, the title, the cover | a new kind with the same |
 | Copies of the songs | two | one | one |
 | A playlist past ~300 songs | no event | an event | an event |
-| Filter for every playlist | `{"kinds":[30333]}` | `{"kinds":[30333]}` | two kinds |
+| Filter for every playlist | one kind | one kind | two kinds |
 
 Chad chose B (question 1). A was the "two copies" problem. C made every app
 watch two kinds for one thing, and a playlist that moved from Nostr-only to RSS
@@ -52,11 +60,31 @@ would change kind and therefore address.
 ## The kind number
 <a id="kind-choice"></a>
 
-Chad chose `30333` (question 6; first named 2026-12-14). It sits beside `10333`,
-the favorites list. It was free in `nostr-protocol/registry-of-kinds` on
-2026-12-14 and again on 2026-12-16 (`07f597a`), and no NIP names it
-(`nostr-protocol/nips` at `adf7c72`). A registry PR follows after this spec
-merges; that is Chad's step.
+**`32333` since 2026-12-20; `30333` before that.** Chad first chose `30333`
+(question 6; first named 2026-12-14), because it sits beside `10333`, the
+favorites list. It was absent from `nostr-protocol/registry-of-kinds` on
+2026-12-14 and 2026-12-16, and this spec called it free. That check was too
+small, in two ways:
+
+- **The registry file is not the whole registry.** An open pull request there,
+  [#3](https://github.com/nostr-protocol/registry-of-kinds/pull/3), has asked
+  for `30333` as "Agent Heartbeat" since 2026-04-14.
+- **Nobody had asked the relays.** On 2026-12-20, relay.primal.net and nos.lol
+  returned 633 different `30333` events between them, from several unrelated
+  apps. One was a playlist. So `{"kinds":[30333]}` is not a directory of
+  playlists: a reader pages through everyone else's events to find them.
+
+Chad chose `32333` on 2026-12-20. It keeps the `333` ending. The registry file,
+its open pull requests and the NIPs kind table did not name it, and it had no
+event on relay.primal.net, nos.lol, relay.damus.io, relay.ditto.pub, nostr.wine
+or chadf.nostr1.com. An app that registered nothing can still use it on a relay
+that was not read. `34140`, next to the registered "Music Playlist", was as
+clean; Chad preferred the pattern. A registry pull request for `32333` is Chad's
+step.
+
+The change was cheap because no live site wrote `30333`. An event at the old
+number is at another address, so a new version at `32333` does not replace it:
+an app that wrote one deletes it with a kind `5` that names the `30333` address.
 
 Kind `34139` is registered as "Music Playlist", and it was the obvious
 alternative. It was not used, because its tracks are `a` tags that point at
@@ -66,6 +94,47 @@ tracks from `a` tags only (`parseNostrMusicPlaylist`), so a `34139` with `i`
 tags would show there as a playlist of 0 tracks. That design read zaptrax's
 code and did not run it, and this repo did not re-read it. A new
 kind shows another app nothing rather than a broken playlist.
+
+## The order inside a song tag
+<a id="song-order"></a>
+
+Until 2026-12-21 a song had one form, the feed-first item entry of the favorites
+list. On that day Chad chose item-first for playlists, as he had for favorites
+two days before
+([PR 59](https://github.com/ChadFarrow/PC20-Nostr/pull/59), not merged then).
+The tag is the same in both formats, so one parser reads both.
+
+**Why item-first.** NIP-73 puts an identifier at position 1 and its URL hint at
+position 2. Feed-first puts the item where that hint belongs, which costs two
+things:
+
+- **A general NIP-73 reader resolves position 1,** so it shows the album where
+  the playlist holds one song of it.
+- **A relay indexes position 1 only.** Feed-first answers "which playlists hold
+  something from this album" and cannot answer "which playlists hold this song".
+  Item-first is the reverse. A playlist is a list of songs, so the second
+  question is the useful one.
+
+The feed stays in the tag, at position 3, because an item guid is unique only
+inside its feed. NIP-73 defines no position 3; a reader that knows only NIP-73
+ignores it. Position 2 is `""` because an app looks the song up by its guids, and
+a URL there goes stale.
+
+**Why readers go first.** An app that reads only feed-first sees no song in an
+item-first event, so it refuses the playlist; in a mixed list it drops some songs
+and says nothing. No order of writing avoids that, only the order of shipping.
+At `boostmebitch@393d505f` (branch `ui-batch`, read 2026-12-21), the one app
+that writes this kind, the code that opens a playlist (`songFromTag`) reads both
+orders, and the code that classifies an event (`classifyPlaylist`) reads
+feed-first only: it passes every vector but 11. Moving is cheap now, because no
+live site writes the songs form.
+
+**Why only the event.** Chad limited the new order to the Nostr event the same
+day. A `musicL` feed names a song with the two attributes of
+`<podcast:remoteItem>`, and attributes have names and no order. An app's
+database and its exports are its own.
+
+The change is about 3 bytes a song (the `""`), so the [size](#size) limits stand.
 
 ## No payee in the event
 <a id="no-payee"></a>
@@ -103,9 +172,11 @@ show a list that may be older than the feed it points at, and the
 spec's rule is that the feed wins. So an event with `r` is a pointer, whatever
 else it holds, and its song tags are not read. An alpha copy has no
 `["i", "podcast:guid:<G>"]` tag, so it fails [trust](#trust) and no reader
-shows it. That costs nothing outside alpha: only Boost Me Bitch reads `30333`
-today, and its next save of each playlist replaces the copy with a pointer at
-the same address.
+shows it. That costs nothing outside alpha. Most of those copies are at the old
+kind `30333`, so a reader of `32333` does not get them
+([The kind number](#kind-choice)); alpha wrote some at `32333` for a few hours
+on 2026-12-20, and a reader refuses those. The rule stays for any writer that
+sends both.
 
 A tombstone is checked first, before `r`, so that a delete that still carries
 an old `r` or old songs is a delete.
@@ -153,7 +224,7 @@ the reader never gets to compare it. So the writer puts the GUID in lowercase
 itself does not have to change. The reader's case-blind compare stays, for a
 feed in capitals and for a writer that missed the rule.
 
-**The medium check.** `30333` is a music playlist. Without the check, any
+**The medium check.** `32333` is a music playlist. Without the check, any
 trusted pointer could list an album or a podcast as a playlist.
 
 **Three results, not two.** A reader that files a timeout or a 503 as "refused"
@@ -232,7 +303,7 @@ The relay limit is from the Boost Me Bitch design (2026-12-14): `max_limit` is
 purplepag.es, powr), so an unpaged read is the newest few hundred playlists.
 
 NIP-09 says a deletion request SHOULD carry a `k` tag for each kind it deletes.
-The spec makes it required for `30333`, because a watcher can only ask for kind
+The spec makes it required for `32333`, because a watcher can only ask for kind
 `5` by `#k` without first knowing every address: a relay that honours the
 request drops every version, and nothing else arrives.
 

@@ -1,8 +1,9 @@
 # Boost Notes
 
 `draft` — written 2026-11-16 for review. Chad answered its five open
-questions the same day, and the rules below follow his answers. **No app
-writes this yet.**
+questions the same day, and the rules below follow his answers. **Two apps
+write it: `ITDV-Lightning` (read at `27ab430`) and `boostmebitch` (read at
+`8d6f8b83`).**
 
 One sentence says what a boost paid for, where the listener found it, and
 which app they used, in every app that writes about a boost:

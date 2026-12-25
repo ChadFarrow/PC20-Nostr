@@ -1,6 +1,6 @@
 # Music Playlists on Nostr
 
-One addressable event per playlist, at kind `30333`. It has two forms:
+One addressable event per playlist, at kind `32333`. It has two forms:
 
 - **The songs form** holds the songs. It is the whole playlist, and nothing
   else holds it. A playlist that exists only on Nostr uses it.
@@ -21,30 +21,33 @@ reader:
 node --test conformance/playlists.test.mjs
 ```
 
-**State of play, 2026-12-16.** No app writes the pointer form. Boost Me Bitch
-writes the songs form on its alpha site only, behind a switch
-(`boostmebitch@4aad7eed`, branch `ui-batch`), and that copy also carries an `r`
-tag. This document reads such an event as a pointer
-([Telling the forms apart](#telling-the-forms-apart)), and it fails
-[Trust](#trust) because it has no feed GUID tag.
+**This is a draft, and it changes.** [Changes](#changes) lists each change with
+its date and its reason.
+
+**State of play, 2026-12-20.** One app writes kind `32333`: Boost Me Bitch, on
+its alpha site only and behind switches that are off on its live sites
+(`boostmebitch@cf7f56c3`, branch `alpha`). It writes both forms, and
+[a live pointer](#a-live-example) is on public relays. Until that day this
+document used kind `30333`; a reader does not ask for that number.
 
 ## The event
 
-Kind **`30333`**, an addressable event: the address is
-`30333:<pubkey>:<d>`, and a relay keeps only the newest version of each
+Kind **`32333`**, an addressable event: the address is
+`32333:<pubkey>:<d>`, and a relay keeps only the newest version of each
 address.
 
-`30333` is **self-assigned, not NIP-allocated.** On 2026-12-16 it was free in
-`nostr-protocol/registry-of-kinds` (read at `07f597a`) and named in no NIP
-(`nostr-protocol/nips` at `adf7c72`). Relay filters are kind-scoped, so a
-collision costs every query either kind's apps make. Confirm there is still
-none. ([why](notes/pc20-playlists-rationale.md#kind-choice))
+`32333` is **self-assigned, not NIP-allocated.** On 2026-12-20 neither
+`nostr-protocol/registry-of-kinds` (read at `c3fb60f`) nor any open pull request
+there named it, the kind table of `nostr-protocol/nips` (at `6de9d24`) did not
+list it, and six public relays returned no event of it. Relay filters are
+kind-scoped, so a collision costs every query either kind's apps make. Confirm
+there is still none. ([why](notes/pc20-playlists-rationale.md#kind-choice))
 
 A pointer:
 
 ```json
 {
-  "kind": 30333,
+  "kind": 32333,
   "tags": [
     ["d", "7c0e9a52-3f1d-4b8e-a6c2-91d4e0b7f315"],
     ["title", "Songs for the drive"],
@@ -58,11 +61,28 @@ A pointer:
 }
 ```
 
+### A live example
+
+"I hate christmas music", a 10-song playlist by ChadF, is a real pointer to test
+a reader against. The event was read back from four public relays on 2026-12-20
+(`relay.primal.net`, `nos.lol`, `relay.ditto.pub`, `chadf.nostr1.com`), and the
+[reference reader](conformance/reference/playlists.mjs) trusts it against its
+live feed.
+
+- **Event:**
+  `naddr1qvzqqqr7f5pzpauj9g9dk0aymkj7aj4x9ahhaes4nal4tcyqxe5xc68qswpvx3ugqyt8wumn8ghj7un9d3shjtnswf5k6ctv9ehx2aqqy3jkgcmzx3jnwvfdvsmnjc3dxsmnwvfdvgengwfdvs6nwcfcxs6ryetxv9nq0p0968`
+- **Feed:**
+  <https://www.boostmebuddy.com/feeds/playlists/edcb4e71-d79b-4771-b349-d57a8442efaf.xml>
+- **Feed GUID:** `15d51822-b75a-580c-9983-611e5fdab207`
+
+Its maker may change or delete it. The [vectors](conformance/playlists.md)
+decide what a reader must do, not this event.
+
 A songs event:
 
 ```json
 {
-  "kind": 30333,
+  "kind": 32333,
   "tags": [
     ["d", "e41b6c07-9a2d-4f58-8e13-2c7d5a0f6b94"],
     ["title", "Road trip"],
@@ -85,7 +105,8 @@ A songs event:
 | `["description", <text>]` | both | one paragraph. Optional |
 | `["r", <https URL>]` | pointer | the `musicL` feed that is the playlist. Required in a pointer |
 | `["i", "podcast:guid:<G>"]` | pointer | the feed's `<podcast:guid>` in lowercase, exactly two elements. Required in a pointer |
-| `["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` | songs | one song. Tag order is play order |
+| `["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` | songs | one song, feed-first: the order a writer writes. Tag order is play order |
+| `["i", "podcast:item:guid:<X>", "", "podcast:guid:<F>"]` | songs | the same song, item-first: read it, do not write it yet ([Songs](#songs)) |
 | `["deleted", "1"]` | tombstone | this playlist is deleted ([Delete](#delete)) |
 | `["client", <name>]` | both | the app that wrote it. Optional |
 | `["alt", <text>]` | both | NIP-31 text for a client that does not know the kind. Optional |
@@ -108,21 +129,43 @@ the new `r` and `i`. (Boost Me Bitch uses its database row id.)
 
 ### Songs
 
-**A song is the item entry of
-[pc20-favorites.md](pc20-favorites.md#entries):
-`["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]`, feed at position 1 and
-item at position 2.** An item guid is unique only inside its feed, so the pair
-is the song. A reader reads positions 1 and 2 and ignores anything after them.
-Only that one form carries over from the favorites list:
+**One `i` tag is one song, and it names both the song's feed and its item.** An
+item guid is unique only inside its feed, so the pair is the song. The tag has
+two orders:
+
+| order | tag |
+|---|---|
+| **feed-first** | `["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` |
+| **item-first** | `["i", "podcast:item:guid:<X>", "", "podcast:guid:<F>"]` |
+
+Playlists move from feed-first to item-first in two steps
+([why](notes/pc20-playlists-rationale.md#song-order)):
+
+1. **Now: a reader MUST read both orders,** also mixed in one list. They name the
+   same song. Tell them apart by position 1: a `podcast:item:guid:` there is
+   item-first, with the feed at position 3. Position 2 is then NIP-73's URL
+   hint; a reader does not need it, and it may hold a URL. In either order,
+   ignore anything after the last position named here. (Vector 11)
+2. **Later: a writer writes item-first,** with `""` at position 2. **Until then a
+   writer writes every song feed-first.** This document will say when that
+   changes: after the reader of every app named here is live with both orders,
+   and on Chad's word. An app that reads only feed-first shows an item-first
+   playlist with songs missing, or not at all.
+
+This order is for the kind `32333` event only: a `musicL` feed, an app's own
+database and its exports stay as they are.
+
+What is not a song:
 
 - **A two-element `["i", "podcast:item:guid:<X>"]` is not a song.** There is no
   `medium` here and no entry above it to take a feed from, so it names nothing.
 - **A two-element `["i", "podcast:guid:<F>"]` is not a song.** It is a pointer's
   feed GUID.
-- **Any other `i` tag is not a song,** and a reader skips it.
+- **Any other `i` tag is not a song,** and a reader skips it. That includes a
+  tag with one half missing or empty, in either order.
 
 A reader keeps the songs in tag order. A song that repeats keeps its first
-place. (Vector 2)
+place, also when the two tags have different orders. (Vectors 2, 11)
 
 ## Telling the forms apart
 
@@ -151,7 +194,7 @@ pointer as a playlist only when the feed answers for the key that signed it:
   text is that key as an `npub`. The tag counts only at the channel level: not
   inside an `<item>`, not inside a `<podcast:liveItem>`, and never from
   `<podcast:person npub>`, which names a participant and not the feed. A feed
-  may name more than one key; any one of them matches. (Vector 5)
+  may name more than one key; any one of them matches. (Vectors 5, 12)
 - **The feed's `<podcast:guid>` equals the GUID of the pointer's `i` tag.**
   Compare the two without regard to case: a feed that writes its GUID in
   capitals still matches. (Vectors 6, 10)
@@ -229,8 +272,8 @@ A delete is two events:
 1. **A tombstone:** a new version at the same address with `["deleted", "1"]`,
    an empty title, and no `r` and no song tags. A relay that ignores NIP-09
    still serves it, because it keeps only the newest version of the address.
-2. **A NIP-09 kind `5`** from the same key with `["a", "30333:<pubkey>:<d>"]`
-   and `["k", "30333"]`. The `k` tag is what lets a watcher find it
+2. **A NIP-09 kind `5`** from the same key with `["a", "32333:<pubkey>:<d>"]`
+   and `["k", "32333"]`. The `k` tag is what lets a watcher find it
    ([How to watch](#how-to-watch)).
 
 A reader reads a playlist as deleted when (Vector 3):
@@ -242,36 +285,38 @@ A reader reads a playlist as deleted when (Vector 3):
   event arrived.
 
 A reader that reads one playlist also asks
-`{"kinds":[5], "authors":[<pubkey>], "#a":["30333:<pubkey>:<d>"]}`: a relay that
+`{"kinds":[5], "authors":[<pubkey>], "#a":["32333:<pubkey>:<d>"]}`: a relay that
 honoured the kind `5` dropped the tombstone too, and a relay that missed both
 still serves the old version. ([why](notes/pc20-playlists-rationale.md#tombstone))
 
 ## How to watch
 
 ```text
-first read:  {"kinds":[30333]}                      keep the newest version of each address
+first read:  {"kinds":[32333]}                      keep the newest version of each address
              page back with "until": <oldest created_at seen> until a page is empty
-then:        {"kinds":[30333], "since": <last seen - 600>}
-             {"kinds":[5], "#k":["30333"], "since": <last seen - 600>}
+then:        {"kinds":[32333], "since": <last seen - 600>}
+             {"kinds":[5], "#k":["32333"], "since": <last seen - 600>}
              keep both subscriptions open, or ask every 5-15 minutes
 on a newer pointer:  GET the feed at r (If-None-Match), run Trust, read its remoteItems
 on a kind 5:         apply it to each address its "a" tags name (Delete)
 ```
 
 **A relay answers a limited number of events per query** (500 on the relays
-that state it), so one `{"kinds":[30333]}` is the newest few hundred playlists,
+that state it), so one `{"kinds":[32333]}` is the newest few hundred playlists,
 not the directory. Page with `until`.
 
 **Watch for the kind `5` too.** A relay that honours it drops every version of
-the address, so the `30333` subscription shows nothing new, and a songs
+the address, so the `32333` subscription shows nothing new, and a songs
 playlist has no feed to answer 410. The kind `5` is the only signal left.
 
 The 600-second overlap catches an event that a relay got late
 ([why](notes/pc20-playlists-rationale.md#watch)). An app that
 wants one maker adds `authors`. A filter with `#i` for a GUID also finds a songs
-event that holds a song of that feed, because a song tag's first value is its
-feed GUID too: **a `#i` match is not a pointer** until
-[Telling the forms apart](#telling-the-forms-apart) says it is. (Vector 9)
+event that holds a feed-first song of that feed, because that tag's first value
+is its feed GUID too: **a `#i` match is not a pointer** until
+[Telling the forms apart](#telling-the-forms-apart) says it is. (Vector 9) A
+relay indexes an item-first song under its item instead, so a `#i` for a feed
+does not find every playlist that holds a song of it.
 
 ## What it does not do
 
@@ -283,3 +328,30 @@ feed GUID too: **a `#i` match is not a pointer** until
   A pointer has no songs, so a playlist of any length has one.
 - **It does not replace podping.** Podping tells the RSS world that a feed
   changed. This event tells Nostr apps. An app may send both from one save.
+
+## Changes
+
+Newest first. A change to a rule gets a line here, with its reason.
+
+- **2026-12-21: a song tag may name the item first, and every reader reads both
+  orders.** Item-first is NIP-73's own layout, the identifier and then its URL
+  hint, so a general Nostr reader sees the song and not its album, and a relay
+  can find the playlists that hold a song. Chad chose the same order for the
+  favorites list. **No writer changes yet:** each app reads both orders first,
+  and a later line here says when to write the new one. Only the Nostr event
+  changes, not the `musicL` feeds. ([why](notes/pc20-playlists-rationale.md#song-order))
+- **2026-12-21: the [reference reader](conformance/reference/playlists.mjs) is
+  repaired.** No rule changed. It read text inside an XML comment or a CDATA
+  section as tags, so it could trust a key that the feed's channel does not
+  name. If you copied it before this date, copy it again. (Vector 12)
+- **2026-12-20: a live example, and the first writer.** No rule changed. An
+  implementer had only made-up events to read; now there is
+  [a real pointer](#a-live-example) on public relays, with a feed that answers
+  for its key.
+- **2026-12-20: the kind is `32333`, not `30333`.** An open pull request in the
+  kind registry has claimed `30333` for another use since April 2026, and
+  unrelated apps already publish events at it, so a search for playlists
+  returned almost none. Nothing else in the format changed.
+  ([why](notes/pc20-playlists-rationale.md#kind-choice))
+- **2026-12-18: first version,** at kind `30333`, with the songs form, the
+  pointer form and the trust rule.

@@ -2,7 +2,7 @@ catalog_path	repo	ref	sha	source_path	state
 modules/lightning/webln-service.ts	ITDV-Lightning	origin/main	4bc69b2	lib/webln-service.ts	extracted
 modules/lightning/lnurl-service.ts	ITDV-Lightning	origin/main	4bc69b2	lib/lnurl-service.ts	extracted
 modules/lightning/nwc-service.ts	ITDV-Lightning	origin/main	4bc69b2	lib/nwc-service.ts	extracted
-modules/lightning/zap-receipt-service.ts	ITDV-Lightning	origin/main	4bc69b2	lib/zap-receipt-service.ts	extracted
+modules/lightning/zap-receipt-service.ts	ITDV-Lightning	origin/main	27ab430	lib/zap-receipt-service.ts	extracted
 modules/nostr/read-trust.ts	boostmebitch	origin/main	1f26ba0	lib/nostr/read-trust.ts	extracted
 modules/nostr/favorites-list.ts	boostmebitch	origin/main	76e1fe6	lib/nostr/favorites-list.ts	extracted
 modules/rss-pc20/podcast-index-auth.ts	MSP-2.0	origin/master	c294548	api/_utils/podcastIndex.ts	extracted
