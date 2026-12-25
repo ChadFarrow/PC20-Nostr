@@ -82,7 +82,7 @@ between apps over Nostr),
 playlist: the songs, or a pointer to its RSS feed) and
 [`nip-value-playback-events.md`](nip-value-playback-events.md). Implement
 against those three only; the other documents explain them and define nothing.
-`conformance/` runs the favorites spec's 32 test vectors and the playlist
+`conformance/` runs the favorites spec's 35 test vectors and the playlist
 spec's 12 reader vectors against your code.
 Terms: [`GLOSSARY.md`](GLOSSARY.md).
 

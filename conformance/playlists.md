@@ -11,7 +11,7 @@ node --test conformance/playlists.test.mjs
 The rules they pin are in [`../pc20-playlists.md`](../pc20-playlists.md); the
 reasons are in
 [`../notes/pc20-playlists-rationale.md`](../notes/pc20-playlists-rationale.md).
-They are numbered apart from the 32 favorites vectors in
+They are numbered apart from the 35 favorites vectors in
 [`vectors.md`](vectors.md): playlist vector 5 is not favorites vector 5.
 
 **They test a reader only.** A writer's rules — send after the feed is ready, a

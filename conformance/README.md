@@ -5,7 +5,7 @@
 > 12 reader vectors, adapter and mutation matrix in
 > [`playlists.md`](playlists.md): `node --test conformance/playlists.test.mjs`.
 
-The 32 test vectors that pin
+The 35 test vectors that pin
 [`../pc20-favorites.md`](../pc20-favorites.md), as code you can run against
 your own implementation. They are stated as behaviors in
 [`vectors.md`](vectors.md) beside this file.
@@ -52,6 +52,8 @@ work:
 |---|---|
 | `parseTags(tags)` | Tag array in, structure out. Vectors 5, 6, 7, 19, 20, 25, 28. |
 | `plan({read, local, baseline, mode})` | One publish cycle, decided but not sent. Everything else. |
+| `newest(events)` / `nextCreatedAt(read, now)` | Which copy is the list, and the `created_at` to sign with. Vector 33. |
+| `resend(copies)` | The newest event, unchanged, and the relays holding an older copy that your own safety check `cleared`. Vector 35. |
 | `encodePlaintext` / `decodePlaintext` / `seal` | The bytes on either side of the signer. Vectors 22, 23, 24. |
 
 Both are pure, so the suite needs no relay, no signer and no clock. A failure
@@ -108,8 +110,8 @@ One line each. The full statement of every vector is in
 | 2 | A failed read treated as an empty list |
 | 3 | A merge that is not idempotent, so two apps never converge |
 | 4 | Dropping a tag, `k` value or identifier written by a newer app; an unreadable position 2 read as a feed favorite |
-| 5 | Items reattached to the wrong feed; an unknown medium defaulted to `podcast` |
-| 6 | An entry kind read off position 1 alone, so `podcast:item:guid` never reaches the event; and `podcast:item:guid:https` — a `k` value no relay filter matches |
+| 5 | Items reattached to the wrong feed; an unknown medium defaulted to `podcast`, or a new one appended under the last run |
+| 6 | An entry kind read off one fixed position, so `podcast:item:guid` never reaches the event; and `podcast:item:guid:https` — a `k` value no relay filter matches |
 | 7 | A reader that walks `i`/`k` in pairs, showing an empty library and no error; a writer that compares the read as it arrived and republishes a list nothing changed about |
 | 8 | A baseline ignored, so removals either never propagate or delete everything |
 | 9 | The resurrection loop: an entry another app deleted returning on every load |
@@ -129,13 +131,16 @@ One line each. The full statement of every vector is in
 | 23 | A non-array plaintext read as "empty", so the next republish erases it |
 | 24 | A private list past the NIP-44 v2 cliff, read back as empty on an older signer |
 | 25 | A feed the user never favorited written to the list; two items sharing an item guid folded into one |
-| 26 | Unfavoriting a feed taking its saved item with it, or deleting a favorite another app made |
-| 27 | Entries rebuilt as `['i', id]`, stripping the feed guid that makes an item resolvable at all |
+| 26 | Unfavoriting a feed taking its saved item with it, or deleting a favorite another app made — in either item form |
+| 27 | Entries rebuilt as `['i', id]`, stripping the feed guid that makes an item resolvable at all; an item-first tag converted to feed-first, or duplicated |
 | 28 | An artist entry given a feed guid, or made an item of the entry above it; an app claiming `artistFavorites: false` that originates one anyway |
 | 29 | A removal suspended while the list changes mode — lost for one cycle, then for good |
 | 30 | An emptied `medium` run left behind, so an empty `content` reads as one somebody owns |
 | 31 | A baseline claim outliving its entry, so the next app to write that entry has it deleted |
-| 32 | An item tag longer than two elements read as legacy — a NIP-73 URL hint, or a feed named further on — and rewritten as an item of the album above |
+| 32 | An item tag longer than two elements read as legacy — a NIP-73 URL hint, or a feed named further on — and rewritten as an item of the album above; an item-first tag not read as an item of its own feed |
+| 33 | A stale copy taken for the list; a tie decided by arrival; a publish signed older than the copy it replaces |
+| 34 | One feed in two letter cases read as two favorites; two item guids folded by case; a second `medium` run for `musicL` beside `musicl` |
+| 35 | An older copy left on a relay; the event sent back re-stamped or rebuilt, so it needs a signature again; a relay that is current sent it anyway; the last good copy of a wiped list overwritten because no check compared it |
 
 ## The suite is mutation-tested
 
@@ -198,6 +203,28 @@ breaking the reference on purpose and confirming the right one fails:
 | Keep a `medium` run the claim-back emptied | **30** |
 | Carry a claim for an entry you removed from that place | **31** |
 | Retire a carried claim on absence alone, ignoring what you hold | **31** |
+| Carry an item-first tag as unreadable instead of reading it | 6, 26, 27, **32** |
+| Convert an item-first tag to feed-first on emit | **26, 27**, 32 |
+| Take an item-first entry's kind from its last identifier | **6** |
+| Append a no-medium entry at the end of the event | **5** |
+| Take the first copy to arrive as the list | **33** |
+| Break a `created_at` tie toward the higher `id` | **33** |
+| Sign with `now` alone, ignoring the read | **33** |
+| Compare feed guids with letter case | **34** |
+| Compare item guids without letter case | **34** |
+| Originate a feed guid in the case the app holds it | **34** |
+| Compare `medium` values with letter case | **34** |
+| Let an item-first tag close a legacy run | **32** |
+| Let an item-first tag open a legacy run | **32** |
+| Band an item-first item with the albums | **32** |
+| Compare baseline claims with letter case | **34** |
+| Re-stamp or re-sign the event you send back | **35** |
+| Rebuild the tags or `content` of the event you send back | **35** |
+| Send it to a relay that already holds it | **35** |
+| Call a copy older by `created_at` alone, missing the `id` tie | **35** |
+| Send back the first copy to arrive, or break the tie toward the higher `id` | **35** |
+| Send it over a copy the safety check did not clear | **35** |
+| Send it over a copy whose row does not say | **35** |
 
 The first two rows are not hypothetical. They are the two defects that reached
 production on 2026-08-25, and they are why this directory exists.
@@ -205,7 +232,7 @@ production on 2026-08-25, and they are why this directory exists.
 ## `reference/`
 
 An **authored** implementation — it has never served traffic. It exists so the
-32 assertions have something to run against, and as a worked example to read
+35 assertions have something to run against, and as a worked example to read
 beside the spec. It is not a recommendation and not an extraction.
 
 For code a real site runs, see

@@ -21,7 +21,7 @@ This document is rules. The reasons, the measurements and the history are in
 own with a `(why)`. Every **MUST** here is a claim about bytes, so another app
 can check it. The few **SHOULD**s are about what the user sees — no other app
 can observe those, and they still decide whether somebody trusts their own
-library. The 32 test vectors are stated in
+library. The 35 test vectors are stated in
 [conformance/vectors.md](conformance/vectors.md) and are code you can run
 against your own merge:
 
@@ -36,8 +36,9 @@ pubkey. Republishing the full tag list replaces the previous version wholesale,
 and that replacement *is* the sync mechanism.
 
 `10333` is **self-assigned, not NIP-allocated**, and relay filters are
-kind-scoped, so a collision costs every query either app makes. Confirm there
-is still none. ([why](notes/pc20-favorites-rationale.md#kind-choice))
+kind-scoped, so a collision costs every query either app makes. Unregistered is
+not unused: other software has published events on it.
+([why](notes/pc20-favorites-rationale.md#kind-choice))
 
 ```json
 {
@@ -74,6 +75,52 @@ You can count the user's choices by counting the lines.
 `content` is empty here **only because this list has no private entries.** It
 is not a constant — see [rule 4](#4-carry-what-you-cannot-read).
 
+### Relays
+
+**Read the list from, and publish it to, the user's
+[NIP-65](https://github.com/nostr-protocol/nips/blob/master/65.md) write
+relays** — the `r` tags of their kind `10002` that carry no marker or the
+`write` marker. You may add your own defaults; with no kind `10002`, your
+defaults are the set. The set you publish to need not be the set you wait on
+when you read: a relay too slow to read from is still worth a copy.
+([why](notes/pc20-favorites-rationale.md#relays))
+
+### Which copy is the list
+
+Relays keep stale copies, so the first copy to arrive is not the list. **The
+list is the newest copy you received: the highest `created_at`, and on a tie
+the lowest `id`** — NIP-01's rule for a replaceable event. This binds a reader
+as much as a writer. (Vector 33)
+([why](notes/pc20-favorites-rationale.md#newest-copy))
+
+**When a read finds an older copy on a relay you read or publish to, send that
+relay the newest event you have, unchanged** — the same signed event: no new
+`created_at`, no new signature, no signer prompt. It cannot lose an entry of
+the newest list, because a relay replaces a copy only with a newer one; the
+older copy is what it replaces. It is not a publish
+under [rule 5](#5-publish-only-when-the-bytes-change), because nothing is
+signed. A writer does this; a reader may, since it needs no key. It asks for
+no read beyond the one you made. (Vector 35)
+([why](notes/pc20-favorites-rationale.md#resend-newest))
+
+**Send it only over a copy that your own safety check compared with the newest
+list on this same read, and only while that check has no doubt.** The older
+copy may be the only way back to a list wiped by mistake, and the send destroys
+it. A copy you did not compare — it is older than the one this device saved,
+you could not open it, any reason — is sent nothing. When the check flags the
+newest list (a sharp shrink, say) or cannot check it, send nothing to any relay
+until the user confirms that list. An app with no such check does not send. The
+check and its thresholds are yours. (Vector 35)
+([why](notes/pc20-favorites-rationale.md#resend-hold))
+
+### `created_at`
+
+**A writer sets `created_at` to `max(now, read.created_at + 1)`**, where
+`read` is the copy it merged into. A clock that runs behind otherwise signs an
+event older than the one it replaces: the relay keeps the newer one, and the
+publish is lost behind an `OK`. With nothing read, `created_at` is now.
+(Vector 33) ([why](notes/pc20-favorites-rationale.md#created-at))
+
 ## Entries
 
 One `i` tag per favorite, holding
@@ -84,12 +131,14 @@ there, the user chose it.
 | tag | meaning |
 |---|---|
 | `["i","podcast:guid:F"]` | feed favorite — a podcast or an album |
-| `["i","podcast:guid:F","podcast:item:guid:X"]` | item `X` of feed `F` — an episode or a track |
+| `["i","podcast:guid:F","podcast:item:guid:X"]` | item `X` of feed `F` — an episode or a track; **feed-first**, the form writers write |
+| `["i","podcast:item:guid:X",H,"podcast:guid:F"]` | the same item, **item-first**; `H` is `""`, or a URL hint another writer put there. Read it, do not write it yet |
 | `["i","podcast:publisher:guid:P"]` | artist; belongs to no feed |
 | `["i","podcast:item:guid:X"]` | **legacy** item, exactly two elements; feed from the entry above |
 
-Position 1 is the feed, position 2 is the item, and **nothing is defined past
-position 2.** Every entry names its own feed, so no reader reconstructs it from
+In the feed-first form position 1 is the feed and position 2 the item; in the
+item-first form position 1 is the item, position 2 its URL hint and position 3
+the feed. **Nothing is defined past those.** Every entry names its own feed, so no reader reconstructs it from
 position and no reorder can move it
 ([why](notes/pc20-favorites-rationale.md#entry-names-its-feed)); an item guid
 is unique only inside its feed, so it is not an address on its own
@@ -99,19 +148,27 @@ positions are `<podcast:remoteItem>`'s two attributes, restated as one tag
 
 Four rules, all load-bearing:
 
-- **Tell a feed entry from an item entry by LENGTH, never by position 1.**
-  Their position 1 is byte-for-byte the same string, so keying on it folds them
-  together and one disappears. (Vector 25)
-- **An entry's kind is the kind of its LAST identifier** — position 2 when
-  there is one. Read position 1 alone and `podcast:item:guid` never reaches the
-  `k` tags, so `#k` discovery stops finding item favorites. (Vector 6)
-- **A position 2 you cannot read makes the entry unreadable, not a feed
-  favorite.** Carry it whole; reading it as one turns a newer writer's entry
-  into a followed show. (Vector 4)
+- **Tell a feed entry from a feed-first item entry by LENGTH, never by
+  position 1.** Their position 1 is byte-for-byte the same string, so keying on
+  it folds them together and one disappears. (Vector 25)
+- **An entry that names an item is of kind `podcast:item:guid`**, wherever the
+  item sits: position 2 in the feed-first form, position 1 in the item-first
+  form, whose LAST identifier is the feed. Read the kind off one fixed position
+  and `podcast:item:guid` never reaches the `k` tags, so `#k` discovery stops
+  finding item favorites. (Vector 6)
+- **A position 2 you cannot read makes a `podcast:guid:` entry unreadable, not
+  a feed favorite.** Carry it whole; reading it as one turns a newer writer's
+  entry into a followed show. (Vector 4)
 - **Derive kinds from a known-kinds table, never by splitting the string.**
   Item guids are routinely permalink URLs, so "everything before the last
   colon" yields `podcast:item:guid:https` — a `k` value no relay filter
   matches. (Vector 6)
+
+**Letter case.** A feed guid and a publisher guid are UUIDs: write the ones you
+originate in lower case, and compare them without letter case. An item guid is
+whatever string the feed chose, often a permalink: copy it byte for byte and
+compare it exactly. A tag you read keeps the case it arrived in. (Vector 34)
+([why](notes/pc20-favorites-rationale.md#letter-case))
 
 **An artist entry is bare and belongs to no feed.** It is never an item of the
 entry above it. Carrying one is mandatory; offering the feature is not — and an
@@ -119,15 +176,37 @@ app that does offer it owes the `k` tag, or `#k` discovery misses every artist
 favorite it publishes. (Vector 28)
 ([why](notes/pc20-favorites-rationale.md#artist-entries))
 
+**The item-first form** is NIP-73's own layout — the identifier, then its URL
+hint — with the feed the item needs named after it.
+([why](notes/pc20-favorites-rationale.md#item-first))
+
+- **A reader MUST read it** as item `X` of feed `F`: the same entry, and the
+  same pair, as the feed-first form. It is item-first when position 1 is a
+  `podcast:item:guid:` and position 3 a `podcast:guid:`. (Vector 32)
+- **A writer keeps writing feed-first.** No writer originates item-first until
+  a later version of this document says so: a writer that does not read it yet
+  files it under the album above. Readers first, in every app; writers after.
+- **When a later version turns writing on, position 2 is `""`.** Put no URL
+  there; an app looks each guid up with a Podcast Index API key
+  ([below](#looking-an-entry-up)).
+  ([why](notes/pc20-favorites-rationale.md#no-url))
+- **A writer that reads one carries it byte for byte**, position 2 included —
+  a URL hint another writer put there too — and never converts it to
+  feed-first. Holding that pair already, it does not
+  add a feed-first copy beside it. (Vectors 26, 27)
+- It names its own feed, so it neither opens nor closes a legacy run, and it
+  sits in [band 3](#bands) with the other items of `F`.
+
 **Legacy lists** write items as two elements, with the feed carried by the
 entry above. Every list published before this revision looks like that.
 ([why](notes/pc20-favorites-rationale.md#legacy-items))
 
 - **A reader MUST accept both forms.**
 - **Legacy is exactly two elements.** A `podcast:item:guid:` tag with anything
-  after it — a NIP-73 URL hint, or a feed named further on — is not legacy.
-  Carry it whole (rule 4) and never file it under the entry above: that
-  rewrites another writer's tag with the wrong feed. (Vector 32)
+  after it is not legacy: it is item-first when position 3 names a feed, and
+  otherwise one you cannot read — a NIP-73 URL hint alone names no feed. Carry
+  it whole (rule 4) and never file it under the entry above: that rewrites
+  another writer's tag with the wrong feed. (Vector 32)
 - **A writer rewrites such a tag on its next publish**, replacing the whole tag
   — position 1 included — from the feed it just read positionally. The rewrite
   must be idempotent, or the list republishes on every load. (Vector 27)
@@ -142,7 +221,14 @@ A **running value**: it applies to every entry after it until the next `medium`
 tag. It is the only tag whose position carries meaning.
 
 - **An entry before any `medium` tag is UNKNOWN.** Do not default it to
-  `podcast`, and do not invent a `["medium","unknown"]` tag.
+  `podcast`, and do not invent a `["medium","unknown"]` tag. A new entry whose
+  medium you do not know goes there, before the first `medium` tag: at the end
+  of the event it sits under the last run and takes that run's medium.
+  (Vector 5)
+- **Compare `medium` values without letter case.** `musicL` and `musicl` are
+  one run: a new entry joins the run that is there, and its `medium` tag is
+  carried as read. (Vector 34)
+  ([why](notes/pc20-favorites-rationale.md#letter-case))
 - **Publish only a medium the feed declared** in `<podcast:medium>`. An app's
   internal classification carries a default, and a guess here is sticky — no
   other app has reason to correct it.
@@ -150,6 +236,23 @@ tag. It is the only tag whose position carries meaning.
   they disagree. ([why](notes/pc20-favorites-rationale.md#medium-hint))
 
 Keep same-medium entries contiguous. A medium must not open a second run.
+
+## Looking an entry up
+
+[Podcast Index](https://podcastindex-org.github.io/docs-api/) answers each
+entry with one call. This is a Podcasting 2.0 format, so an app that renders
+entries needs a Podcast Index API key: the list carries guids, not URLs.
+
+| entry | call |
+|---|---|
+| feed `podcast:guid:F` | `/api/1.0/podcasts/byguid?guid=F` |
+| item `X` of feed `F` | `/api/1.0/episodes/byguid?guid=X&podcastguid=F` |
+| artist `podcast:publisher:guid:P` | `/api/1.0/podcasts/byguid?guid=P` |
+
+URL-encode `X`: item guids are often URLs. `/episodes/byguid` refuses an item
+guid with no feed beside it, which is why every item entry names its feed. An
+artist's `P` is the guid of the publisher feed — the feed whose
+`<podcast:medium>` is `publisher` — so it is looked up with the feed call.
 
 ## Tag order
 
@@ -268,6 +371,10 @@ deletion on that app's screen.
 - **Refuse to publish a plaintext past 60,000 bytes.** A signer built to NIP-44
   v2 as first published rejects more, and the list then reads back as empty
   rather than as an error. (Vector 24)
+- **A warning, below that cap:** a private list of more than 40,960 bytes of
+  plaintext makes an event of more than 65,536 bytes, the default event size
+  limit of the strfry relay software. A relay with that limit refuses it.
+  ([why](notes/pc20-favorites-rationale.md#strfry-limit))
 - **When nothing is private, `content` is the empty string** — not the
   encryption of an empty array, and not of a `medium` run you emptied. Prune a
   run you emptied, on either side. (Vector 30)
@@ -283,23 +390,30 @@ writer destroying another writer's entries; it costs a reader nothing.
 
 What a reader owes is short, and every line of it is above:
 
-- **Accept both `i` forms** — the three-element one, and the legacy two.
+- **Read the user's write relays, and take the newest copy**, the lowest `id`
+  on a tie. ([Relays](#relays), [Which copy is the list](#which-copy-is-the-list))
+- **Accept all three item forms** — feed-first, item-first, and the legacy two.
   ([Entries](#entries))
 - **Accept both `k` layouts, and ignore `k` when parsing entries.** Derive the
   kind from the identifier instead. ([Tag order](#tag-order))
-- **Take an entry's kind from its LAST identifier**, from a known-kinds table,
-  never by splitting the string. ([Entries](#entries))
-- **Treat `medium` as a hint.** A resolved lookup wins. ([`medium`](#medium))
+- **Take an entry's kind from the item when it names one**, from a known-kinds
+  table, never by splitting the string. ([Entries](#entries))
+- **Compare feed guids and `medium` without letter case**, item guids exactly.
+  ([Entries](#entries), [`medium`](#medium))
+- **Treat `medium` as a hint.** A resolved lookup wins. ([`medium`](#medium),
+  [Looking an entry up](#looking-an-entry-up))
 - **Render what you cannot resolve, and do not drop it.** An entry is guids and
   nothing else, and one nobody can look up is still somebody's favorite.
 
 And three things not to assume:
 
-- **`#i` for a feed guid returns the feed favorite and every item favorite
-  under it.** Relays index position 1 only, so there is no per-item filter, and
-  one saved episode puts that show into the index.
-- **A kind:1 boost note tags the episode at position 1; this list tags the
-  feed.** A filter written for one does not find the other.
+- **`#i` for a feed guid returns the feed favorite and every feed-first item
+  favorite under it.** Relays index position 1 only, so one saved episode puts
+  that show into the index. An item-first entry is indexed under its item
+  instead, and a list can hold both forms.
+- **A kind:1 boost note tags the episode at position 1, as the item-first form
+  does; the feed-first form tags the feed.** Writers write feed-first, so a
+  filter written for a boost note misses most of these lists today.
 - **You cannot read somebody else's private list.** `content` is encrypted to
   the author's own key, so it opens for that person's apps and for nobody else.
   A list kept private looks empty to you, and that is the point — an empty list
@@ -313,7 +427,8 @@ If you never publish, you can stop here.
 
 Everything below is for writers. A writer's job is not "serialize my
 favorites". It is **read the current event, fold your changes into it, and
-write everything else back untouched.**
+write everything else back untouched** — on the user's write relays, with a
+`created_at` later than the copy it read ([The event](#the-event)).
 
 ### 1. Read first, and never publish on a read you do not trust
 
@@ -325,7 +440,8 @@ empty. Count relays yourself:
 trustworthy = event_in_hand OR (reached > 0 AND answered == reached)
 ```
 
-`reached` excludes relays that never connected, or one dead default degrades
+`event_in_hand` is [the newest copy](#which-copy-is-the-list) of those you
+received. `reached` excludes relays that never connected, or one dead default degrades
 every read forever. **An aggregate EOSE from a relay library is not proof:**
 libraries fold failed connections into the same callback and synthesize EOSE on
 a timer. A withheld publish SHOULD be visible in the UI: it renders identically
@@ -423,14 +539,18 @@ rationale](notes/pc20-favorites-rationale.md#what-this-format-does-not-do).
 - **One event holds everything**, so a large list risks relay size caps (~128
   KB on nos.lol), reached at ~90 KB of entries once encrypted. Item favorites
   fill it an order of magnitude faster than feed favorites.
-- **No fallback URL.** Position 2 holds the item, so an entry is guids and
-  nothing else. An unresolvable entry is still somebody's favorite: carry it
-  and render what you can.
-- **A generic NIP-73 consumer shows the wrong thing for an item favorite** — it
-  resolves position 1, which is the feed.
-- **No per-item relay filter.** Relays index `i` at position 1, so `#i` for a
-  feed returns feed and item favorites together. A kind:1 boost note tags the
-  episode instead, so a filter written for one does not find the other.
+- **No URL in any form writers write.** A feed entry is exactly
+  `["i","podcast:guid:F"]`, the feed-first form spends position 2 on the item,
+  and the item-first hint is `""`. An entry is guids and nothing else. An
+  unresolvable entry is still somebody's favorite: carry it and render what
+  you can. ([why](notes/pc20-favorites-rationale.md#no-url))
+- **A generic NIP-73 consumer shows the wrong thing for a feed-first item
+  favorite** — it resolves position 1, which is the feed.
+- **No per-item relay filter on the feed-first form.** Relays index `i` at
+  position 1, so `#i` for a feed returns feed and item favorites together. A
+  kind:1 boost note tags the episode instead, so a filter written for one does
+  not find the other. The item-first form is how both of these end, once
+  writers may write it.
 - **No way to say an item is NOT a favorite.** A removal is an absence, which
   is what makes [the baseline](#2-keep-a-baseline) load-bearing.
 - **No provenance, so no last-write-wins, and no concurrency control.** Two
@@ -438,6 +558,18 @@ rationale](notes/pc20-favorites-rationale.md#what-this-format-does-not-do).
   `created_at` and relay last-write-wins decide the survivor.
 - **The pubkey, the kind, `created_at` and the event size stay public in either
   mode.** Padding hides the exact count, not the order of magnitude.
+
+## Relation to NIPs
+
+| NIP | follows | differs, and why |
+|---|---|---|
+| [01](https://github.com/nostr-protocol/nips/blob/master/01.md) | a replaceable event (10000–19999), one per pubkey; newest wins, lowest `id` on a tie | adds the `created_at` rule; gives `medium` and band order meaning ([why](notes/pc20-favorites-rationale.md#band-order)) |
+| [65](https://github.com/nostr-protocol/nips/blob/master/65.md) | read and publish on the user's write relays | — |
+| [73](https://github.com/nostr-protocol/nips/blob/master/73.md) | `podcast:guid:`, `podcast:item:guid:`, `podcast:publisher:guid:` identifiers and their `k` tags; the item-first form | the feed-first item tag puts the item where NIP-73 has its URL hint ([why](notes/pc20-favorites-rationale.md#what-this-format-does-not-do)); position 3 is not in NIP-73 |
+| [51](https://github.com/nostr-protocol/nips/blob/master/51.md) | private entries: a stringified tag array, NIP-44-encrypted to self, in `content` | its own kind, not a NIP-51 list: NIP-51 has no rule to carry an unread tag ([why](notes/pc20-favorites-rationale.md#why-no-nip-51-list-kind-at-all)); never public and private in one list ([why](notes/pc20-favorites-rationale.md#privacy-belongs-to-the-list)); entries in band order, not appended ([why](notes/pc20-favorites-rationale.md#band-order)) |
+| [44](https://github.com/nostr-protocol/nips/blob/master/44.md) | v2 encryption | the 60,000-byte cap is for signers built to the first text of v2, not a NIP-44 limit |
+| kind `10054` | — | NIP-51's "Favorite podcasts" holds `p` and `url` tags and cannot name an episode or a track; it is not this ([why](notes/pc20-favorites-rationale.md#why-not-nip-51-kind-10054)) |
+| kind `10333` | — | self-assigned; in no NIP and not in registry-of-kinds ([why](notes/pc20-favorites-rationale.md#kind-choice)) |
 
 ---
 
