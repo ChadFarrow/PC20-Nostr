@@ -437,6 +437,10 @@ By then the other writers almost certainly read it and built on it, so
 re-applying is far likelier to bring back an episode already played than to
 recover a lost add.
 
+**Our own event is no witness.** A device that publishes twice in a row reads back
+an event that names its first one. That says only that the device read itself. So a
+change counts from the last event of this device that holds it.
+
 **What is left.** Writers that publish within about a second of each other,
 past the check after signing, can still lose one change. So can a device that
 has no mark yet and reaches only relays holding a stale copy. Both are the
@@ -453,6 +457,13 @@ read cannot catch it — the stale relay answered. A device can: it keeps a
 **mark**, the newest queue event it has read or seen accepted, and stops the
 cycle on any read older than that.
 
+- **A relay that is behind gets the newest event again.**<a id="behind"></a> One
+  relay's `OK` is enough to call a publish sent, and the others may have missed it.
+  A second device that reaches only those others reads an old list, with an old mark
+  that agrees, and writes over the new one. So the event is spread at the next read.
+  It costs no signature, and the change stays in the log until every relay that
+  answered has it. A relay that refuses the kind but answers a read keeps the change
+  in the log longer. That does no harm: the next writer's `previous` confirms it.
 - **Older is NIP-01's order**, not `created_at` alone: an event that lost a tie
   (same second, higher id) is older than the one that won it.
 - **Stop the cycle, do not just skip the publish.** A stale copy can make a

@@ -149,7 +149,7 @@ A **reference repo with seven parts**, none of which is an application.
    spec's rule 1 (trusted read) and rule 4 (carry) by reference and replaces its
    baseline with a per-device log of changes plus a `previous` tag; read
    `notes/pc20-queue-rationale.md#previous` and `#taken` before touching either.
-   Its 50 vectors are in `conformance/queue.md`, run by
+   Its 52 vectors are in `conformance/queue.md`, run by
    `node --test conformance/queue.test.mjs` against
    `conformance/reference/queue.mjs` (adapter: `PC20_QUEUE_ADAPTER`; an add app
    exports `roles = ['add']`). Test events go only to a local or sandbox test

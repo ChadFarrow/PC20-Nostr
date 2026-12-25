@@ -44,7 +44,7 @@ that safe, and it is not optional.
 This document is rules. The reasons, the measurements and the history are in
 [the rationale](notes/pc20-queue-rationale.md), and every rule links its own
 with a `(why)`. Every **MUST** is a claim about bytes another app can check;
-the few **SHOULD**s are about what the user sees. The 50 test vectors are in
+the few **SHOULD**s are about what the user sees. The 52 test vectors are in
 [conformance/queue.md](conformance/queue.md) and
 [run against your code](#test-vectors).
 
@@ -113,20 +113,22 @@ An **item entry** is one episode or one song:
   ([why](notes/pc20-queue-rationale.md#no-url))
 - **Position 4 is optional: the name of the app that asked for the entry**, for
   a line such as "added from OnlyBoosts". Only an entry that came from an
-  [add note](#the-add-note) has it. It is text to show, at most 40 characters;
-  nothing depends on it. (Vector 44)
+  [add note](#the-add-note) has it. It is text to show, at most 40 characters
+  (Unicode code points, not UTF-16 units); nothing depends on it. (Vector 44)
   ([why](notes/pc20-queue-rationale.md#added-from))
 - **An item is the PAIR.** Two entries are the same item when their feed guids
   match without regard to letter case and their item guids match byte for
   byte. An item guid alone is not an address: it is unique only inside its
-  feed. Write a feed guid in lower case; copy an item guid exactly. (Vectors
+  feed. Write a feed guid in lower case. Copy an item guid exactly: the text of
+  the item's `<guid>`, XML-decoded, without the white space around it. (Vectors
   3, 7)
 - **No feed guid, no entry.** Never publish an item whose feed guid you do not
   know, and never make one up from a URL. Keep such an item on the device, and
   SHOULD say it is on this device only.
 - **The order of the array is the queue order.** The first entry plays next,
   or is playing now.
-- **A pair that is on the list twice** counts once, at its first place.
+- **A pair that is on the list twice** counts once, at its first place, and once
+  toward the 50. (Vector 34)
 - **Anything else is an unreadable entry**: an `i` tag with fewer than four
   values, a position 1 that is not `podcast:item:guid:<something>`, a position
   3 that is not `podcast:guid:<something>`, any other tag but a well-formed
@@ -150,8 +152,8 @@ episode the listener played or deleted does not come back:
 - **At most 300.** At 300 take no more notes; they [wait](#a-note-that-waits).
   Tags that may go do not count. (Vector 43)
 - **Carry one whole**, values after position 2 included. A `taken` tag of any
-  other form — not 16 lower-case hex characters, not a number — is an
-  unreadable entry. (Vectors 6, 39)
+  other form — not 16 lower-case hex characters, or not a date of 1 to 12
+  digits — is an unreadable entry. (Vectors 6, 39)
 
 ## Playing
 
@@ -161,8 +163,10 @@ episode the listener played or deleted does not come back:
   ([why](notes/pc20-queue-rationale.md#head))
 - **An entry that does not resolve stays.** A Podcast Index miss or a dead
   feed is not a reason to remove an entry. SHOULD show it as "could not load".
-- **A queue is full at 50 item entries.** Refuse an add by the listener, and let
-  a note [wait](#a-note-that-waits). Unreadable entries do not count.
+- **A queue is full at 50 item entries.** Refuse an add by the listener at
+  the tap, and let a note [wait](#a-note-that-waits). Unreadable entries do not
+  count. An add that is in the log already is not refused at 50 when it is
+  applied, only at [200](#limits).
   (Vectors 8, 34)
 - **Full refuses adds; it never cuts the list.** You MUST carry and publish
   every entry past 50. (Vector 8) ([why](notes/pc20-queue-rationale.md#cap))
@@ -204,7 +208,8 @@ The plaintext of `content` is a stringified tag array, as in the list:
   `add`.
 - **Exactly one `i` tag, an [item entry](#entries)**: position 2 `""`, the feed
   guid in lower case, nothing after position 3.
-- **`client` is your app's name**, 1 to 40 characters. SHOULD be there.
+- **`client` is your app's name**, 1 to 40 characters, with no white space around
+  it. SHOULD be there.
 - **No `?` in the plaintext**: write `\u003f`, as in [Limits](#limits).
 
 (Vector 46)
@@ -245,7 +250,7 @@ Skip a note, in this order, when:
    `expiration` has passed. A relay may still send it (Vector 38);
 5. it does not decrypt, or what is inside is not an array of string arrays
    (Vector 36);
-6. its first tag inside is not `["action","add"]` (Vector 35);
+6. its first tag inside does not start with `"action","add"` (Vector 35);
 7. it has no `i` tag, more than one, or one that is not an item entry (Vector
    36).
 
@@ -260,9 +265,9 @@ lower id:
 - **Put the entry at the bottom, and a `taken` tag after the entries**, in the
   same event. (Vector 30)
 - **Build the entry new, from the pair and the `client` name alone**: position 2
-  `""`, the feed guid in lower case. Copy no hint and no other value. A name
-  that is missing, or longer than 40 characters, gives an entry with no position
-  4. (Vector 44)
+  `""`, the feed guid in lower case. Copy no hint and no other value. Take the
+  white space around the name away. A name that is missing, or longer than 40
+  characters, gives an entry with no position 4. (Vector 44)
 - **The pair is on the list already:** write the `taken` tag only. The entry
   keeps its place and its bytes. (Vector 33)
 - **The pair was there, and was played or deleted:** a new note adds it again.
@@ -305,8 +310,9 @@ new word, with its own tags beside it. **The list does not change for that**: a
 
 ## Writing the list
 
-For a queue app only. A writer's job is not "publish my queue". It is **read the event, apply your
-own changes to it, and write everything else back untouched.**
+For a queue app only. A writer's job is not "publish my queue". It is **read
+the event, apply your own changes to it, and write everything else back
+untouched.**
 
 ### Changes
 
@@ -328,7 +334,7 @@ The log is private and per device; no two writers' logs need to agree.
 - **An add note is not in the log.** Each cycle works out again which notes the
   list has not taken, and puts each one among the changes of the log: before the
   first change made at or after the note's time. That time is its `created_at`,
-  or the moment this device first opened it if that is earlier. So an episode
+  or the moment this device first decrypted it if that is earlier. So an episode
   deleted after the press stays off, and one deleted before the press comes
   back. (Vector 41)
   ([why](notes/pc20-queue-rationale.md#note-time))
@@ -356,7 +362,11 @@ in every event it went out in.
 1. **Read, and never publish on a read you do not trust.** Rule 1 of the
    favorites spec applies. Read from the relays you publish to, give every
    reached relay its chance to answer, and take the newest event among all
-   of them — not the first to arrive. (Vectors 13, 22)
+   of them — not the first to arrive. When a relay that answered returned an
+   older event, or none, it is **behind**: send it the newest event again, its
+   own signed bytes, unless this cycle publishes a new one or that event is more
+   than 10 minutes ahead of your clock. (Vectors 13, 22, 51)
+   ([why](notes/pc20-queue-rationale.md#behind))
 2. **A read older than the mark is stale. Stop the cycle.** So is a read that
    found no event when you have a mark. Do nothing more
    with it — no confirm, no apply, no publish — and read again later. If the
@@ -370,14 +380,16 @@ in every event it went out in.
    say on screen that the queue could not be opened. (Vector 14)
 4. **Confirm.** A change is final — drop it from the log — when any event
    `P` it was sent in passes one of these:
+   - the event you read is `P`, no relay that answered is behind, and at least 30
+     seconds have passed since a relay accepted `P` — counted from the `OK`, not
+     from `created_at`. When the event you read is one the change was sent in,
+     only this line decides; or
    - the event you read names `P` in its `previous`; or
-   - the event you read is `P`, and at least 30 seconds have passed since a
-     relay accepted `P` — counted from the `OK`, not from `created_at`; or
    - the event you read holds 10 `previous` values, none of them `P`, and is
      at least 10 minutes newer than `P`.
 
    Whatever happened to that entry after that is another device's choice.
-   (Vectors 9, 10, 23, 25, 29)
+   (Vectors 9, 10, 23, 25, 29, 51, 52)
    ([why](notes/pc20-queue-rationale.md#previous))
 5. **Apply the log and the notes** to the list you read, [in order](#changes).
    Drop an **unsent** change that changes nothing. Keep a **sent** change until
@@ -409,15 +421,19 @@ in every event it went out in.
 
 The sync is off until the listener turns it on in the queue app.
 
-- **On:** put the device's own queue in the log, one `add` per item in its
-  order, and run the cycle. The list that is there stays first. These adds are
+- **On:** empty the log, put the device's own queue in it, one `add` per item in
+  its order, and run the cycle. The list that is there stays first. These adds are
   not refused at 50, only at 200. **Publish even when the queue is empty**: that
   event is what an add app looks for. (Vectors 34, 45)
 - **Off for this device:** stop the cycle. Publish nothing.
 - **Off everywhere** ("Remove from Nostr"): run the cycle, but publish a
   **closed queue**. Its tags are `alt`, `previous` and `["deleted","1"]`,
   nothing else. Inside are the `taken` tags that are still in date, and no
-  entry. (Vector 45) ([why](notes/pc20-queue-rationale.md#closed))
+  entry. The log is empty after it. (Vector 45)
+  ([why](notes/pc20-queue-rationale.md#closed))
+- **A press of the switch holds until a relay you read accepted its event.** Until
+  then each cycle is still that "on" or that "off". Else a device that was just
+  turned on reads the closed queue again, and turns itself off.
 - **A queue app that reads a closed queue** turns its own sync off, keeps its
   queue on the device, and publishes nothing. SHOULD say so.
 - **On again** starts from the closed queue: its `taken` tags stay, and
@@ -485,20 +501,27 @@ Alternatives considered are in
   pressed, no relay got it, they found the same episode and played it, and then
   the note arrived.
 - **Two reorders at once: the later one wins** for the entries both moved.
-- **Two writers within about a second can still lose one change**, and so can
-  a device with no mark yet that reaches only stale relays.
+- **Two writers within about a second can still lose one change.** So can a
+  device that reaches only relays that never got the newest event, when its mark
+  is as old as they are, or when it has none.
+- **More than ten publishes in ten minutes can bring one entry back**, or take one
+  away again: another device made that change, and slept before it could confirm
+  it.
+- **A list dated far in the future stops every device** until that date: no
+  device publishes over it. It takes a device whose clock is wrong by more than
+  10 minutes and a relay that accepts such a date.
   ([why](notes/pc20-queue-rationale.md#previous))
 
 ## Test vectors
 
-50 behaviors, stated in [conformance/queue.md](conformance/queue.md) and
+52 behaviors, stated in [conformance/queue.md](conformance/queue.md) and
 executable, with no dependency and no build step:
 
 ```bash
 PC20_QUEUE_ADAPTER=./my-adapter.mjs node --test conformance/queue.test.mjs
 ```
 
-1 to 29 and 48 to 50 are the list, 30 to 45 the add note in a queue app, 46 and 47
+1 to 29 and 48 to 52 are the list, 30 to 45 the add note in a queue app, 46 and 47
 the add app. An add app runs only its own three (13, 46 and 47).
 
 ---

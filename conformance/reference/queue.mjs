@@ -92,7 +92,8 @@ function parseList(plaintext) {
   return { entries, taken };
 }
 
-const itemCount = (list) => list.entries.filter((e) => e.key).length;
+/** Item entries, a pair that is there twice counted once. */
+const itemCount = (list) => new Set(list.entries.flatMap((e) => e.key ?? [])).size;
 const hasTag = (event, name, value) => event.tags.some((t) => t[0] === name && t[1] === value);
 const isClosed = (event) => hasTag(event, 'deleted', '1');
 
@@ -230,11 +231,15 @@ function admit(list, log, notes, now) {
 // --- the cycle ---------------------------------------------------------------
 
 /** Step 4: is this change final, by the event just read? */
-function isFinal(change, event, now) {
+function isFinal(change, { event, behind = false }, now) {
   if (!event) return false;
   const chain = event.tags.find((t) => t[0] === 'previous')?.slice(1) ?? [];
-  return (change.sent ?? []).some((p) => {
-    if (event.id === p.id) return now - p.okAt >= STANDS;
+  const sent = change.sent ?? [];
+  // Our own event proves nothing until it has stood, on every relay that answered,
+  // also when it names an earlier one of ours.
+  const own = sent.find((p) => p.id === event.id);
+  if (own) return !behind && now - own.okAt >= STANDS;
+  return sent.some((p) => {
     if (chain.includes(p.id.slice(0, 8))) return true;
     return chain.length >= CHAIN && event.created_at - p.created_at >= CHAIN_AGE;
   });
@@ -250,7 +255,7 @@ function outerTags(event, closed) {
 
 /** Steps 1 to 7 of one cycle in the queue app: decided, not signed and not sent. */
 export function plan({ now, pubkey, read, mark = null, staleSince = null, log = [], notes = [], turn = null }) {
-  const stop = (status, more = {}) => ({ status, publish: null, resend: false, log, queue: null, full: false, waiting: [], ...more });
+  const stop = (status, resend = null) => ({ status, publish: null, resend, log, queue: null, full: false, waiting: [] });
 
   // 1. A read you do not trust.
   if (!read) return stop('untrusted');
@@ -258,19 +263,22 @@ export function plan({ now, pubkey, read, mark = null, staleSince = null, log = 
 
   // 2. A read older than the mark, or one that found nothing where a mark says there is something.
   if (mark && (!event || newer(mark, event))) {
-    return stop('stale', { resend: staleSince !== null && now - staleSince >= STALE_FOR });
+    return stop('stale', staleSince !== null && now - staleSince >= STALE_FOR ? mark : null);
   }
 
+  // A relay answered with an older event, or none: it gets the newest one's own bytes.
+  const heal = event && read.behind && event.created_at <= now + AHEAD ? event : null;
+
   // A closed queue: only the listener's own switch opens it again.
-  if (event && isClosed(event) && turn !== 'on') return stop('closed');
+  if (event && isClosed(event) && turn !== 'on') return stop('closed', heal);
   if (!event && turn === 'off') return stop('closed');
 
   // 3. Open it.
   const list = event ? parseList(read.plaintext) : { entries: [], taken: [] };
-  if (!list) return stop('unopened');
+  if (!list) return stop('unopened', heal);
 
   // 4. Drop what is final.
-  const pending = turn === 'off' ? [] : log.filter((c) => !isFinal(c, event, now));
+  const pending = turn === 'off' ? [] : log.filter((c) => !isFinal(c, read, now));
 
   // 5. Replay the log and the notes.
   const { result, takes, waiting } = turn === 'off'
@@ -286,7 +294,7 @@ export function plan({ now, pubkey, read, mark = null, staleSince = null, log = 
     queue.push({ ...pairOf(e.tag), via: appName(e.tag[4]) });
   }
   const done = (status, publish = null) => ({
-    status, publish, resend: false, log: kept, queue, full: queue.length >= FULL, waiting,
+    status, publish, resend: publish ? null : heal, log: kept, queue, full: queue.length >= FULL, waiting,
   });
 
   // 6. Only when the list changed. An old taken tag that may go is no reason.

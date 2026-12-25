@@ -50,6 +50,8 @@ export interface Read {
   /** The newest kind 10334 event of this pubkey, or null when the relays have none. */
   event: NostrEvent | null;
   plaintext: string | null;
+  /** True when a relay that answered this read returned an older event, or none. Absent: false. */
+  behind?: boolean;
 }
 
 export interface Note {
@@ -90,8 +92,8 @@ export interface Plan {
     /** The ids of the changes in it. Give them to `settle`. */
     changes: string[];
   };
-  /** True: send the mark's own signed event again. */
-  resend: boolean;
+  /** An event to send again, its own signed bytes: the mark, or the event just read. */
+  resend: NostrEvent | null;
   /** The log after steps 4 and 5. Unchanged when the cycle stopped before them. */
   log: Change[];
   /** What to show, in play order; null when the cycle stopped and the screen stays as it is. */

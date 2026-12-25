@@ -174,7 +174,7 @@ test('11. A read older than the mark stops the cycle', () => {
     const r = cycle({ now: 2000, read: list('old', [e(B)], { created_at, id }), mark: M, log });
     nothing(r, 'stale');
     assert.deepEqual(r.log, log);
-    assert.equal(r.resend, false);
+    assert.equal(r.resend, null);
   }
   // The mark itself, and the winner of the tie, are not stale.
   assert.equal(cycle({ now: 2000, read: list('M', [e(A)], { created_at: 1000, id: M.id }), mark: M, log }).status, 'publish');
@@ -342,10 +342,10 @@ test('27. A stale copy that holds the change does not confirm it', () => {
 test('28. A minute of stale reads: send the mark again', () => {
   const read = list('old', [e(A)], { created_at: NOW - 100 });
   const mark = list('M', [e(A), e(X)], { created_at: NOW - 50 }).event;
-  assert.equal(cycle({ read, mark, staleSince: NOW - 59 }).resend, false);
+  assert.equal(cycle({ read, mark, staleSince: NOW - 59 }).resend, null);
   const r = cycle({ read, mark, staleSince: NOW - 60 });
   nothing(r, 'stale');
-  assert.equal(r.resend, true);
+  assert.equal(r.resend.id, mark.id);
 });
 
 test('29. The 30 seconds count from the OK, not from created_at', () => {
@@ -417,6 +417,10 @@ test('34. A full queue: the note waits, and is not taken', () => {
   // 49 items and an entry nobody here can read: there is room.
   const mixed = cycle({ read: list('E0', [...many(49).map((x) => e(x)), ['x', 'y']]), notes: [N1] });
   assert.deepEqual(mixed.waiting, []);
+  // A pair that is there twice is one item.
+  const twice = cycle({ read: list('E0', [...many(49).map((x) => e(x)), e(it('n0'))]), notes: [N1] });
+  assert.deepEqual(twice.waiting, []);
+  assert.equal(twice.full, true, '50 with the new one');
   // A join is not refused at 50.
   assert.equal(inside(cycle({ read: E0, log: [add(X), add(Y)] })).length, 52);
 });
@@ -640,4 +644,40 @@ test('50. An add past 200 entries waits in the log', () => {
   assert.equal(more.publish.changes.length, 1, 'the add was not in that event');
   // A list that another writer made longer is carried whole.
   assert.equal(inside(cycle({ read: list('E0', many(230).map((x) => e(x))), log: [remove(it('n0'))] })).length, 229);
+});
+
+test('51. One relay is not all of them: a change is not final while a relay is behind', () => {
+  const E0 = list('E0', [e(X), e(A)]);
+  const P = list('P', [e(A)], { created_at: NOW - 100, previous: [p8(E0.event)] });
+  const log = [remove(X, sentIn(P.event))];
+  const r = cycle({ read: { ...P, behind: true }, mark: P.event, log });
+  nothing(r, 'idle');
+  assert.equal(r.log.length, 1, 'not final');
+  assert.equal(r.resend.id, P.event.id, 'the relay that is behind gets the signed bytes');
+  // A device that reached only the relays that were behind wrote over it: the removal is made again.
+  const O = list('O', [e(X), e(A), e(Y)], { created_at: NOW - 40, previous: [p8(E0.event)] });
+  assert.deepEqual(inside(cycle({ read: O, mark: P.event, log: r.log })), [e(A), e(Y)]);
+  // All of them have it: final, and nothing to send.
+  const all = cycle({ read: { ...P, behind: false }, mark: P.event, log });
+  assert.deepEqual([all.log, all.resend], [[], null]);
+  // A new event goes to every relay anyway; one from the far future is not spread.
+  assert.equal(cycle({ read: { ...P, behind: true }, log: [add(C)] }).resend, null);
+  assert.equal(cycle({ read: { ...list('F', [e(A)], { created_at: NOW + 3600 }), behind: true } }).resend, null);
+  // A closed queue spreads too.
+  const closed = list('Z', [], { outer: [['deleted', '1']] });
+  assert.equal(cycle({ read: { ...closed, behind: true } }).resend.id, closed.event.id);
+});
+
+test('52. Our own next event does not confirm the one before it', () => {
+  const E0 = list('E0', [e(A)]);
+  const P = list('P', [e(A), e(X)], { created_at: NOW - 6, previous: [p8(E0.event)] });
+  const P2 = list('P2', [e(A), e(X), e(Y)], { created_at: NOW - 2, previous: [p8(P.event), p8(E0.event)] });
+  const both = { sent: [...sentIn(P.event).sent, ...sentIn(P2.event).sent] };
+  const log = [add(X, both), add(Y, sentIn(P2.event))];
+  assert.equal(cycle({ read: P2, mark: P2.event, log }).log.length, 2);
+  assert.deepEqual(cycle({ now: NOW + 28, read: P2, mark: P2.event, log }).log, []);
+  // Another writer that names P has read it.
+  const G1 = list('G1', [e(A), e(X)], { created_at: NOW - 1, previous: [p8(P.event), p8(E0.event)] });
+  assert.deepEqual(inside(cycle({ read: G1, mark: G1.event, log })), [e(A), e(X), e(Y)]);
+  assert.equal(cycle({ read: G1, mark: G1.event, log }).log.length, 1, 'X is final');
 });
