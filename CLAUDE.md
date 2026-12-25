@@ -109,7 +109,7 @@ A **reference repo with seven parts**, none of which is an application.
    "playlist directory and the Nostr update signal", from Chad's nine answers
    that day; the rationale names each answer — do not reopen one without him.
    It follows the favorites split: rules in the spec, reasons in
-   `notes/pc20-playlists-rationale.md`, and its own 10 **reader** vectors in
+   `notes/pc20-playlists-rationale.md`, and its own 12 **reader** vectors in
    `conformance/playlists.md`, run by
    `node --test conformance/playlists.test.mjs` against
    `conformance/reference/playlists.mjs` (adapter:
@@ -118,7 +118,13 @@ A **reference repo with seven parts**, none of which is an application.
    a pointer counts only when the feed's channel-level
    `<podcast:txt purpose="npub|nostr">` names the signing key AND the feed's
    `<podcast:guid>` equals the `i` GUID (compared case-blind, Chad,
-   2026-12-16) AND the medium is exactly `musicL`. The
+   2026-12-16) AND the medium is exactly `musicL`. **A song tag has two orders
+   since 2026-12-21** (Chad): every reader reads feed-first and item-first, and
+   every writer still writes feed-first. Do not turn item-first writing on
+   without Chad's second yes, which waits for the readers of all named apps; it
+   covers the kind 32333 event only, never a `musicL` feed. **A feed reader that
+   finds tags with a regex must first drop comments and escape CDATA**: the
+   reference did not, and trusted a key that only a live item named (vector 12). The
    kind was 30333 until 2026-12-20; Chad moved it, because an open registry
    pull request claims 30333 and unrelated apps fill it on the relays. **Before
    you call a kind number free, read the registry's open pull requests and ask
@@ -147,7 +153,16 @@ A **reference repo with seven parts**, none of which is an application.
    are prose until the format is approved. Test events go only to the
    sandbox test relay with throwaway keys, never to public relays.
 
-One page sits outside those seven. `pc20-favorites-feed-guid-migration.md` says
+Two pages sit outside those seven. `nip73-podcast-ids.md` is the how-to for a new
+developer, or their agent, who wants NIP-73 podcast tags in a Nostr app: the
+two GUIDs, a Podcast Index key, the tags, zaps and reading. It defines no rule,
+so a rule never goes there; a NIP wins where they differ. Chad had the
+section on the favorites and playlist formats removed (2026-12-21); do not add
+it back. Its JS blocks must run and its relay and API
+claims carry a check date; when you change one, run it again with a false key
+(expect 401) and move the date. Its feed-order bullet names no app on purpose.
+
+The other page, `pc20-favorites-feed-guid-migration.md`, says
 what `stablekraft-app` and `boostmebitch` each have to change so an item entry
 carries the guid of its feed, read at `4722dd8` and `938f90d`. With the boost
 survey's "What each would change" list and the queue rationale's "Who would

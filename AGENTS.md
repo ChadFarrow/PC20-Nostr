@@ -50,6 +50,13 @@ is relative to the repo root; prefix `raw_base` to fetch one.
 6. Run the recipe's `tests/`, if it has any (`npx tsx tests/<file>.ts`).
 7. Tell your user every `caveat` that applies to their app.
 
+## Tag a Nostr event with a podcast
+
+To put a podcast or a song on a Nostr note, like, comment or zap, or to read
+those tags, follow [`nip73-podcast-ids.md`](nip73-podcast-ids.md) from start to
+end. It covers where the feed and item GUIDs come from, how to get a Podcast
+Index API key, and the NIP-73 `i` and `k` tags. It is a how-to, not a spec.
+
 ## Rules that save your user
 
 - **Copy first, change after, in a separate step.** A recipe file is
@@ -76,7 +83,7 @@ playlist: the songs, or a pointer to its RSS feed) and
 [`nip-value-playback-events.md`](nip-value-playback-events.md). Implement
 against those three only; the other documents explain them and define nothing.
 `conformance/` runs the favorites spec's 32 test vectors and the playlist
-spec's 10 reader vectors against your code.
+spec's 12 reader vectors against your code.
 Terms: [`GLOSSARY.md`](GLOSSARY.md).
 
 ## License

@@ -36,7 +36,7 @@ export interface Classified {
   feedGuid: string | null;
 }
 
-/** Vectors 1, 2, 3, 9. */
+/** Vectors 1, 2, 3, 9, 11. */
 export function classify(event: NostrEvent): Classified;
 
 /** The newest version of each address among `events`, in any order. Vector 4. */
@@ -54,7 +54,7 @@ export type FeedResponse = { status: number; body: string } | null;
 
 /**
  * A pointer checked against its feed. 'deleted' is a 410 only. A non-pointer
- * is 'refused'. Vectors 1, 3, 5, 6, 7, 8, 10.
+ * is 'refused'. Vectors 1, 3, 5, 6, 7, 8, 10, 12.
  */
 export function trust(event: NostrEvent, response: FeedResponse): 'trusted' | 'refused' | 'unreadable' | 'deleted';
 

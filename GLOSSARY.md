@@ -139,6 +139,11 @@ NIP**, so a future NIP could land on the same number.
 **NIP** — a Nostr Implementation Possibility, the numbered documents that
 define how things work. NIP-57 is zaps, NIP-47 is wallet connect.
 
+**NIP-73** — the NIP for naming something outside Nostr in an event: an `i` tag
+holds the ID and a `k` tag holds the kind of ID. For podcasts the IDs are
+`podcast:guid:<feed GUID>` and `podcast:item:guid:<item GUID>`.
+[How to add them to an app](nip73-podcast-ids.md).
+
 **npub / nsec** — a public and a private key in their readable form. `npub` is
 safe to publish and identifies you. **`nsec` is the secret**; anything holding
 it can post as you, so it must never reach a browser.

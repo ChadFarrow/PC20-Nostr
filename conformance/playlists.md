@@ -1,4 +1,4 @@
-# The 10 playlist vectors
+# The 12 playlist vectors
 
 Behaviors a conforming reader of kind `32333` must pin, stated so they can be
 written against any test runner. They are executable in
@@ -44,9 +44,10 @@ half-list beside the feed; that copy has no feed GUID tag, so trust refuses it.
 An `r` that is not `https` is refused, and a two-element
 `["i", "podcast:guid:<G>"]` is never a song.
 
-**2. A songs event: the pair is the song, and tag order is play order.** Only
+**2. A songs event: the pair is the song, and tag order is play order.**
 `["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` is a song; anything after
-position 2 is ignored, so a longer tag is still that song. A two-element item tag is not a song (there is no entry
+position 2 is ignored, so a longer tag is still that song. (Vector 11 has the
+other order.) A two-element item tag is not a song (there is no entry
 above it to take a feed from), a feed GUID tag is not a song, and a song that
 repeats keeps its first place. An event with no title, no `d`, or no song is
 refused.
@@ -83,7 +84,7 @@ playlist from its directory every time a host restarts.
 both name one GUID. A reader that already knows the feed URL for that GUID takes
 only the pointer whose `r` is that URL.
 
-**9. A `#i` match is not a pointer.** A song tag's first value is its feed's
+**9. A `#i` match is not a pointer.** A feed-first song tag's first value is its feed's
 GUID, so `{"#i":["podcast:guid:<G>"]}` on a relay also returns a songs event that
 holds a song of feed `G`. That event names no playlist `G`.
 
@@ -91,6 +92,22 @@ holds a song of feed `G`. That event names no playlist `G`.
 spell one GUID in different cases match, whichever of the two has the capitals,
 and a GUID lookup finds the pointer in either spelling. A different GUID is
 still refused. `musicl` and `MUSICL` are not `musicL`.
+
+**11. A song reads the same in both orders.** Feed-first
+`["i", "podcast:guid:<F>", "podcast:item:guid:<X>"]` and item-first
+`["i", "podcast:item:guid:<X>", "", "podcast:guid:<F>"]` name one song. Pin a list
+in each order and a list that mixes them: all three are the same playlist, in tag
+order. A song that repeats in the other order keeps its first place, once. A URL
+at position 2 of an item-first tag changes nothing. A tag with a missing or empty
+half is not a song in either order, and it never takes a feed from the tag above
+it.
+
+**12. Text in a comment or a CDATA section is not a tag.** A feed's description
+may quote a `<podcast:txt>`, and a comment may hold an old one; neither names the
+feed's key. A `</podcast:liveItem>` inside a live item's CDATA or comment does not
+end it, and a live item that never closes takes the rest of the channel with it.
+The other way round, a description that mentions `<item>` does not end the
+channel, and a GUID or an npub written as CDATA still counts.
 
 ## What each vector catches
 
@@ -106,11 +123,14 @@ still refused. `musicl` and `MUSICL` are not `musicL`.
 | 8 | A GUID lookup that shows whichever trusted pointer came first |
 | 9 | A songs event listed as a playlist because a relay matched its `#i` |
 | 10 | A maker's own pointer refused because one tool wrote the GUID in capitals; a medium check loosened along with the GUID check |
+| 11 | A playlist refused, or shown with songs missing, because another app wrote the item first; one song shown twice in two orders |
+| 12 | A live item's guest, or an npub in a show description, read as the feed's owner; a maker's own feed refused for the words in its description |
 
 ## The suite is mutation-tested
 
-Each row below was applied to the reference on 2026-12-16, and the suite was
-run against the broken copy. Every vector is killed by at least one row. A new
+Each row below was applied to the reference on 2026-12-16, or on 2026-12-21 for
+the rows that name vector 11 or 12, and the suite was run against the broken
+copy. Every vector is killed by at least one row. A new
 vector earns a row here before it lands: break the reference on purpose and
 confirm yours is what fails.
 
@@ -119,9 +139,9 @@ confirm yours is what fails.
 | Read the song tags of an event that has `r` | 1 |
 | Accept an `r` that is not `https` | 1 |
 | Read songs before `deleted` | 3, 4 |
-| Read a two-element item tag as a song | 2 |
-| Require a song tag of exactly three elements | 2 |
-| Keep a repeated song twice | 2 |
+| Read a two-element item tag as a song | 2, 11 |
+| Require a song tag of exactly three elements | 2, 11 |
+| Keep a repeated song twice | 2, 11 |
 | Accept an empty title | 2, 4 |
 | Keep the first version seen, not the newest | 4 |
 | Break a `created_at` tie to the highest `id` | 4 |
@@ -130,7 +150,7 @@ confirm yours is what fails.
 | Require a kind 5 to be strictly newer | 3 |
 | Accept a kind 5 for any address | 3 |
 | Skip the key check | 5 |
-| Read the key from the whole feed, not the channel | 5 |
+| Read the key from the whole feed, not the channel | 5, 12 |
 | Count `<podcast:person npub>` | 5 |
 | Read any `<podcast:txt>`, whatever its purpose | 5 |
 | Accept `purpose="npub"` only | 5 |
@@ -145,3 +165,13 @@ confirm yours is what fails.
 | Lowercase only the feed's GUID, not the pointer's | 10 |
 | Compare the GUID exactly in a GUID lookup | 10 |
 | Compare the medium case-blind | 10 |
+| Read feed-first songs only | 11 |
+| Read item-first songs only | 2, 9, 11 |
+| Take an item-first tag's feed from position 2 | 11 |
+| Refuse an item-first tag whose position 2 is not empty | 11 |
+| Accept a song with an empty half | 11 |
+| Find a repeat by the raw tag, not the pair | 11 |
+| Read tags inside a comment | 12 |
+| Read CDATA text as tags | 12 |
+| Drop CDATA text | 12 |
+| Keep the rest of a live item that never closes | 12 |
