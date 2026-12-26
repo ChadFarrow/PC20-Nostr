@@ -20,7 +20,7 @@ do not rewrite existing prose into STE.
 
 ## What this repo is
 
-A **reference repo with six parts**, none of which is an application.
+A **reference repo with seven parts**, none of which is an application.
 
 1. **The favorites spec.** `pc20-favorites.md` — an app-neutral format for
    sharing Podcasting 2.0 guids between apps over Nostr, as a single
@@ -135,8 +135,34 @@ A **reference repo with six parts**, none of which is an application.
    **Other app makers have the link to this spec** (Chad, 2026-12-20), so a
    change to a rule adds a dated line with its reason to the `Changes` section
    at its end, in the same PR.
+7. **The Up Next queue draft.** `pc20-queue.md` — two private events. The
+   **list**, kind `32334`, is addressable, one per app: its `d` tag names the app
+   that owns it and is the only one that writes it. The
+   **add note**, kind `8334`, is a regular event that asks for one add. Reed
+   asked for it (boostmebitch#523): add on onlyboosts.social, play in Boost Me
+   Bitch. A **draft for Chad and Reed**, written 2026-12-05, the note added
+   2026-12-25: no app writes either on a live site yet. Reed agreed with the note the
+   same day and builds his side later.
+   Chad settled these things; do not reopen them without him: private (NIP-44 to
+   self), the item-first tag `["i","podcast:item:guid:X","","podcast:guid:F"]`,
+   **one queue per app at `32334`** (2026-12-25, Reed's proposal; it replaced
+   `10334`, which held one per listener), **an add app never writes the list, and only
+   the queue app deletes** (2026-12-25), a note says `end` or `next`, the playing item
+   is the first entry, and `wss://relay.onlyboosts.social` is in the set for these two
+   kinds only (all 2026-12-25). So `remove` is not a word a note may
+   use; `move` may come, with a queue screen. The list reuses the favorites
+   spec's rule 1 (trusted read) and rule 4 (carry) by reference and replaces its
+   baseline with a per-device log of changes plus a `previous` tag; read
+   `notes/pc20-queue-rationale.md#previous` and `#taken` before touching either.
+   Its 65 vectors are in `conformance/queue.md`, run by
+   `node --test conformance/queue.test.mjs` against
+   `conformance/reference/queue.mjs` (adapter: `PC20_QUEUE_ADAPTER`; an add app
+   exports `roles = ['add']`). A new vector gets its break in
+   `conformance/queue.mutations.data.mjs`; `node conformance/queue.mutations.mjs`
+   prints the table of `queue.md`. Test events go only to a local or sandbox test
+   relay with throwaway keys, never to public relays.
 
-Two pages sit outside those six. `nip73-podcast-ids.md` is the how-to for a new
+Two pages sit outside those seven. `nip73-podcast-ids.md` is the how-to for a new
 developer, or their agent, who wants NIP-73 podcast tags in a Nostr app: the
 two GUIDs, a Podcast Index key, the tags, zaps and reading. It defines no rule,
 so a rule never goes there; a NIP wins where they differ. Chad had the
@@ -148,8 +174,8 @@ claims carry a check date; when you change one, run it again with a false key
 The other page, `pc20-favorites-feed-guid-migration.md`, says
 what `stablekraft-app` and `boostmebitch` each have to change so an item entry
 carries the guid of its feed, read at `4722dd8` and `938f90d`. With the boost
-survey's "What each would change" list, it is one of two places here that tell
-another repo what to do, and it is a **plan, not an extraction** —
+survey's "What each would change" list and the queue rationale's "Who would
+build what", it is one of three places here that tell another repo what to do, and it is a **plan, not an extraction** —
 no line of it has run in either app. It is therefore the page that rots
 fastest: every line number in it is a claim about a file this repo does not
 own. Re-read before trusting it, correct it or delete it, and never let it
@@ -551,7 +577,8 @@ and read the other one.
   `podcast:guid:F` at position 1 and turns one saved episode into a favorite
   of the whole show.
 - **Every kind here is self-assigned, not NIP-allocated**: 10333 for
-  favorites, 32333 for playlists, 3369 / 33369 / 23369 for playback events.
+  favorites, 32333 for playlists, 32334 and 8334 for the queue,
+  3369 / 33369 / 23369 for playback events.
   Say so wherever it matters, and keep the collision cost stated: relay filters are
   kind-scoped, so a later NIP landing on the same number would put two
   unrelated event types into every query either app makes.
@@ -567,6 +594,10 @@ and read the other one.
   not proof the read happened", not "update spec". The body is long-form:
   what was believed, what was measured, what changed, with real numbers
   where there are any.
+- **Check a JSON escape's bytes after an edit.** On 2026-12-05 an agent's file
+  tools wrote the six-character escape for `?` (backslash, `u003f`) as a bare
+  `?` in `pc20-queue.md`, twice, with no error. After writing one, run
+  `grep -o '.u003f' <file> | od -c` and look for the backslash.
 - **Review what you're committing.** `git status` and `git show --stat`
   before and after. The `.gitignore` covers `.DS_Store`, editor swap files and
   `node_modules/`, and nothing else — anything else you leave in the tree goes
