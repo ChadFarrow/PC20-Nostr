@@ -47,7 +47,7 @@ that safe, and it is not optional.
 This document is rules. The reasons, the measurements and the history are in
 [the rationale](notes/pc20-queue-rationale.md), and every rule links its own
 with a `(why)`. Every **MUST** is a claim about bytes another app can check;
-the few **SHOULD**s are about what the user sees. The 63 test vectors are in
+the few **SHOULD**s are about what the user sees. The 65 test vectors are in
 [conformance/queue.md](conformance/queue.md) and
 [run against your code](#test-vectors).
 
@@ -298,7 +298,7 @@ Skip a note, in this order, when:
 
 1. it is not kind `8334`, or not signed by the queue's own pubkey (Vector 42);
 2. the list has a `taken` tag with the first 16 characters of its id. Do not
-   decrypt it (Vector 31);
+   decrypt it, but for [one case](#changes) (Vector 31);
 3. its `created_at` is more than 10 minutes ahead of your clock. Look at it
    again later (Vector 37);
 4. it is 30 days old by `created_at`, whatever its tags say, or its
@@ -338,7 +338,8 @@ by the lower id:
   characters, gives an entry with no position 4. (Vector 44)
 - **The pair is on the list already:** never a second entry, and always the `taken`
   tag. With `end` the entry keeps its place. With `next` it moves to that place, but
-  the item that plays stays where it is. The entry keeps its bytes. (Vectors 33, 59)
+  the first entry stays where it is when it is the one that plays. The entry keeps
+  its bytes. (Vectors 33, 59)
 - **The pair was there, and was played or deleted:** a new note adds it again.
   It is a new press. (Vector 32)
 - **Ignore a tag inside that `add` does not name**, and take the note.
@@ -367,8 +368,9 @@ it. **`next` pushes nothing off a full queue**: it waits like the rest. (Vectors
 
 `add` is complete: it never gets a new meaning. A later `position` word may come,
 and an app that does not know it puts the episode at the end. Everything else that a
-note can ask for grows by a new action word, with its own tags beside it. **The list does not change for that**: a
-`taken` tag says that a note was dealt with, whatever its word.
+note can ask for grows by a new action word, with its own tags beside it. **The list
+does not change for that**: a `taken` tag says that a note was dealt with, whatever
+its word.
 
 - **`move`** is meant to come with a queue screen in an add app: the `i` tag of
   the entry, and up to three entries it goes under, as in the log's
@@ -410,6 +412,9 @@ The log is private and per device; no two writers' logs need to agree.
   deleted after the press stays off, and one deleted before the press comes
   back. (Vector 41)
   ([why](notes/pc20-queue-rationale.md#note-time))
+- **A `remove` from before a press does nothing once the list has taken that note.**
+  Another device may have taken it while this one was offline. So when the log has a
+  `remove` older than the date in a `taken` tag, open that note and look. (Vector 65)
 
 ([why](notes/pc20-queue-rationale.md#replay))
 
@@ -438,7 +443,8 @@ in every event it went out in.
    older event, or none, it is **behind**: send it the newest event again, its
    own signed bytes, unless this cycle publishes a new one or that event is more
    than 10 minutes ahead of your clock. (Vectors 13, 22, 51)
-   A relay that [refuses the kind](#a-relay-that-refuses) is not in this read.
+   A relay that [refuses the kind](#a-relay-that-refuses) is asked, but its "nothing"
+   does not count.
    ([why](notes/pc20-queue-rationale.md#behind))
 2. **A read older than the mark is stale. Stop the cycle.** So is a read that
    found no event when you have a mark. Do nothing more
@@ -465,6 +471,10 @@ in every event it went out in.
    (Vectors 9, 10, 23, 25, 29, 51, 52)
    ([why](notes/pc20-queue-rationale.md#previous))
 5. **Apply the log and the notes** to the list you read, [in order](#changes).
+   **Not a change that was sent in the event you read**: it is in there already, and a
+   second time it can undo a note that came after it. It stays in the log. In your next
+   event it counts as sent too. (Vector 64)
+   ([why](notes/pc20-queue-rationale.md#once))
    Drop an **unsent** change that changes nothing. Keep a **sent** change until
    step 4 drops it, even when it changes nothing. Keep an `add` that the limit
    of 200 refused: it is unsent. (Vectors 2, 26, 50)
@@ -479,7 +489,7 @@ in every event it went out in.
    read has arrived since — or the signer took more than a few seconds and a
    fresh read shows one — throw the signed event away and run the cycle
    again. A signer can hold a request for minutes. (Vector 24)
-9. **Publish.** When a relay you read answers `OK` `true`, record the changes
+9. **Publish.** When a relay you read, one that refused until now too, answers `OK` `true`, record the changes
    in it as sent in this event too, with the time, and raise the mark to it.
    With no such answer, the changes are not sent in this event and the mark
    stays where it was. A change made while the signer worked was not in the
@@ -555,22 +565,29 @@ Rule 4 of the favorites spec applies, to `content` and to the tags:
 
 ### A relay that refuses
 
-Not every relay takes these kinds. One that does not is as if it were not in the
-set. ([why](notes/pc20-queue-rationale.md#refuses))
+Not every relay takes these kinds. One that does not must not hold up the others.
+([why](notes/pc20-queue-rationale.md#refuses))
 
 - **A relay refuses a kind when it answers an event of it with `OK` `false`, or a
   read of it with `CLOSED`.** That is no refusal when the message starts with
   `duplicate:` or `replaced:` (it has this event, or a newer one), or with
   `auth-required:` and you can sign in. With `rate-limited:` or `error:`, try once
   more at the next read; a second one in a row is a refusal.
+- **A relay that is still behind after you sent it the same event again refuses too**,
+  whatever it answered, until your next new event. Some say yes and keep nothing.
 - **It refuses until it answers `OK` `true` to an event of that kind.** Keep this on
   the device, per relay and kind. **`wss://relay.onlyboosts.social` starts as one
   that refuses**: its owner must allow both kinds first.
+- **Go on asking it**, for both kinds, at every read. A note may be on that relay
+  alone. For the notes a refusal changes nothing more: no read of them needs trust.
 - **Its "nothing" is no answer.** It counts for nothing in a trusted read, and nobody
   waits for it. An event that it does return is an event like any other.
 - **It is never behind.** Send it no old event again, and let no change wait for it.
 - **Offer it each new event, once.** That is how it comes back into the set.
 - **The listener sees no error**, while one other relay takes the event.
+- **When every relay refuses, begin again** at the next start of the app: forget all of
+  it but the start of `wss://relay.onlyboosts.social`. SHOULD say that nothing was
+  saved.
 
 (Vector 63)
 
@@ -589,10 +606,11 @@ Alternatives considered are in
 - **Nothing stops an app that breaks the rule of one writer.** All apps sign with
   the listener's key, so a relay cannot tell them apart.
 - **Relays still see the pubkey, the kind, `created_at` and the size**, of both
-  events, and the `d` of the list: which app the listener keeps a queue in. So the times you change your queue — often the end of an episode —
-  stay visible, and so does each press of "+ Queue": how many, and when. Not
-  visible: the episode, the show, the word, and the app that added. Waiting before a
-  publish blurs the times; it does not hide them.
+  events, and the `d` of the list: which app the listener keeps a queue in. So the
+  times you change your queue — often the end of an episode — stay visible, and so
+  does each press of "+ Queue": how many, and when. Not visible: the episode, the
+  show, the word, the queue that a note is for, and the app that added. Waiting before
+  a publish blurs the times; it does not hide them.
   ([why](notes/pc20-queue-rationale.md#outside))
 - **An expired note may live on.** A relay may keep it, and anyone may have a
   copy; it stays encrypted.
@@ -616,15 +634,16 @@ Alternatives considered are in
 
 ## Test vectors
 
-63 behaviors, stated in [conformance/queue.md](conformance/queue.md) and
+65 behaviors, stated in [conformance/queue.md](conformance/queue.md) and
 executable, with no dependency and no build step:
 
 ```bash
 PC20_QUEUE_ADAPTER=./my-adapter.mjs node --test conformance/queue.test.mjs
 ```
 
-1 to 29, 48 to 53 and 61 to 63 are the list, 30 to 45 and 55 to 60 the add note in a
-queue app, 46, 47 and 54 the add app. An add app runs only its own five (13, 46, 47, 53 and 54).
+1 to 29, 48 to 53 and 61 to 65 are the list, 30 to 45 and 55 to 60 the add note in a
+queue app, 46, 47 and 54 the add app. An add app runs only its own five (13, 46, 47,
+53 and 54).
 
 ---
 

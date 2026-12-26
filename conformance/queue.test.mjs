@@ -809,6 +809,8 @@ test('59. "next" for an episode that is there moves it', () => {
   assert.deepEqual(inside(cycle({ read: E0, notes: [N] })), [kept, e(A), e(B), e(C), took(N)]);
   // The one that plays stays, and the note is taken.
   assert.deepEqual(inside(cycle({ read: E0, notes: [next('NA', A)], playing: A })), [e(A), e(B), e(C), kept, took(next('NA', A))]);
+  // It plays, but another device put an entry above it: it goes to the top.
+  assert.equal(order(cycle({ read: E0, notes: [next('NB', B)], playing: B })), 'b a c x');
   // It needs no room.
   const full = cycle({ read: list('E0', [...many(60).map((x) => e(x)), e(X)]), notes: [N], playing: it('n0') });
   assert.deepEqual(full.waiting, []);
@@ -872,9 +874,9 @@ test('63. A relay that refuses the kind is not in the set', () => {
   const r = at(says('one', [P]), says('two', []), says('three', [old]), says('no', [], no));
   assert.equal(r.event.id, P.id);
   assert.equal(r.trusted, true);
-  assert.deepEqual([...r.behind].sort(), ['three', 'two']);
-  assert.deepEqual(at(says('one', [P]), says('no', [], no)).behind, []);
-  assert.deepEqual(at(says('one', [P]), says('no', [old], no)).behind, [], 'nor with an old copy from before');
+  assert.deepEqual([...r.resendTo].sort(), ['three', 'two']);
+  assert.deepEqual(at(says('one', [P]), says('no', [], no)).resendTo, []);
+  assert.deepEqual(at(says('one', [P]), says('no', [old], no)).resendTo, [], 'nor with an old copy from before');
   // Its "nothing" is no answer: alone it proves no empty queue, and it does not spoil the others' answer.
   assert.equal(at(says('no', [], no)).trusted, false);
   assert.equal(at(says('one', []), says('no', [], no)).trusted, true);
@@ -882,10 +884,53 @@ test('63. A relay that refuses the kind is not in the set', () => {
   // The others still count as before.
   assert.equal(at().trusted, false);
   assert.equal(at(says('one', []), says('slow', [], { done: false })).trusted, false);
-  assert.deepEqual(at(says('one', [P]), says('slow', [], { done: false })).behind, [], 'silence is not an old answer');
+  assert.deepEqual(at(says('one', [P]), says('slow', [], { done: false })).resendTo, [], 'silence is not an old answer');
   // An event is an event, whoever kept it.
   assert.equal(at(says('one', [old]), says('no', [P], no)).event.id, P.id);
-  assert.deepEqual(at(says('one', [old]), says('no', [P], no)).behind, ['one']);
+  assert.deepEqual(at(says('one', [old]), says('no', [P], no)).resendTo, ['one']);
   // Another queue on the same relay does not count.
-  assert.deepEqual(at(says('one', [P]), says('two', [list('radio', [], { created_at: 300, d: RADIO }).event])).behind, ['two']);
+  assert.deepEqual(at(says('one', [P]), says('two', [list('radio', [], { created_at: 300, d: RADIO }).event])).resendTo, ['two']);
+});
+
+// --- a change and a note for the same episode, one cycle later ---------------
+
+test('64. A change that is in the event you read is not applied again', () => {
+  const E0 = list('E0', [e(X), e(A)]);
+  const N = note('N', X, { created_at: NOW - 600 });
+  // Removed, then pressed again: the entry of the note stays, also at the read-back.
+  const first = cycle({ read: E0, log: [remove(X, { at: NOW - 900 })], notes: [N] });
+  const P = signed('P', first);
+  assert.deepEqual(inside(first), [e(A), OB(X), took(N)]);
+  const kept = settle({ log: first.log, mark: E0.event, event: P.event, changes: first.publish.changes, okAt: NOW });
+  const back = cycle({ now: NOW + 2, read: P, ...kept, notes: [N] });
+  nothing(back, 'idle');
+  assert.equal(back.log.length, 1, 'not final yet');
+  assert.deepEqual(cycle({ now: NOW + 30, read: P, ...kept, notes: [N] }).log, []);
+  // Overwritten by a writer that saw neither: both are made again, in their order.
+  const O = list('O', [e(X), e(A), e(Y)], { created_at: NOW + 1, previous: [p8(E0.event)] });
+  assert.deepEqual(inside(cycle({ now: NOW + 9, read: O, ...kept, notes: [N] })), [e(A), e(Y), OB(X), took(N)]);
+  // An older move does not push a "next" away again, and a new change on top of P does not either.
+  const M = next('M', X);
+  const start0 = list('S0', [e(A), e(B), e(Y)]);
+  const moved = cycle({ read: start0, log: [move(Y, [A], { at: NOW - 900 })], notes: [M], playing: A });
+  const Q = signed('Q', moved);
+  assert.equal(order(moved), 'a x y b');
+  const after = settle({ log: moved.log, mark: null, event: Q.event, changes: moved.publish.changes, okAt: NOW });
+  const more = cycle({ now: NOW + 5, read: Q, ...after, log: [...after.log, add(C, { at: NOW + 4 })], notes: [M], playing: A });
+  assert.equal(order(more), 'a x y b c');
+  assert.equal(more.publish.changes.length, 2, 'the move is in this event too');
+});
+
+test('65. A removal made before a press that another device took', () => {
+  const N = note('N', X, { created_at: NOW - 600 });
+  const taken = list('T', [e(X), e(A), took(N)]);
+  // Offline: removed at 10:00, pressed at 11:00, taken elsewhere, back online now. The press is later.
+  const r = cycle({ read: taken, log: [remove(X, { at: NOW - 900 })], notes: [N] });
+  nothing(r, 'idle');
+  assert.deepEqual(r.log, []);
+  assert.deepEqual(inside(cycle({ read: taken, log: [remove(X, { at: NOW - 300 })], notes: [N] })), [e(A), took(N)], 'removed after the press');
+  assert.deepEqual(inside(cycle({ read: taken, log: [remove(A, { at: NOW - 900 })], notes: [N] })), [e(X), took(N)], 'another episode');
+  // A note that the list has not taken, or that is for another queue, holds nothing back.
+  const other = note('N', X, { created_at: NOW - 600, to: ['a', `32334:${ME}:${RADIO}`] });
+  assert.deepEqual(inside(cycle({ read: taken, log: [remove(X, { at: NOW - 900 })], notes: [other] })), [e(A), took(N)]);
 });

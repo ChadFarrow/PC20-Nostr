@@ -1,4 +1,4 @@
-# The 63 queue vectors
+# The 65 queue vectors
 
 Behaviors a conforming app must pin for the Up Next queue: the list, kind
 `32334`, and the add note, kind `8334`. They are executable in
@@ -141,7 +141,7 @@ In the queue app. `A` plays on this device where the row says so.
 | 56 | read `[A, B]`; a `next` note for `X`; `A` plays / nothing plays / `B` plays / something else plays | `[A, X, B]` / `[X, A, B]` in the other three. An unreadable entry above `A` changes nothing. A note for `end`, or with no position: the bottom |
 | 57 | two `next` notes, `X` pressed first and `Y` later; `A` plays | `[A, Y, X, B]`, in one cycle or in two |
 | 58 | a `next` note and 50 entries; then the first one ends and the second one plays | waits, and nothing is pushed off; then it goes in right behind the one that plays |
-| 59 | a `next` note for `X`, which is the last of `[A, B, C, X]`; `A` plays | `[A, X, B, C]`: one entry, its own bytes. For `A` itself: `taken`, and no move. In a full queue too. Removed after the press: it stays off |
+| 59 | a `next` note for `X`, which is the last of `[A, B, C, X]`; `A` plays | `[A, X, B, C]`: one entry, its own bytes. For `A` itself: `taken`, and no move. For `B`, when `B` plays: the top. In a full queue too. Removed after the press: it stays off |
 | 60 | a note with the position `first`, `Next`, `""`, or a tag with no word | the bottom, and `taken` |
 
 ## What plays: 61 and 62
@@ -151,11 +151,13 @@ In the queue app. `A` plays on this device where the row says so.
 | 61 | read `[A, B, C]`; `C` starts / an item that is not there starts / `A` starts | `[C, A, B]` / no change / nothing to publish. `A` ends, `B` starts, and a `next` note pressed before that comes in now: `[B, X, C]` |
 | 62 | read `[X, A, B]`; `A` plays here | publish nothing; show `A, X, B` |
 
-## A relay that refuses: 63
+## A relay that refuses, and changes that are done: 63 to 65
 
 | # | Input | Expected |
 |---|---|---|
 | 63 | one relay returns `P`, one an older event, one nothing, and one that refuses the kind returns nothing or an older event | the queue is `P`; the second and the third are behind, the one that refuses is not. Alone, its "nothing" is not trusted; beside a relay that has nothing, the read is. An event that only it returns counts |
+| 64 | read `[X, A]`; log `remove X`, made before note `N` for `X`; publish `P = [A, X, t(N)]`; read `P` back after 2 s | nothing to publish: `X` stays, and the change is in the log until `P` confirms. An event that saw neither: both again, `X` stays. An older move does not undo a `next`; in the next event it counts as sent |
+| 65 | read `[X, A, t(N)]`, taken by another device; log `remove X`, made before `N` / after it | publish nothing and drop the change / `[A, t(N)]` |
 
 ## The suite is mutation-tested
 
@@ -171,9 +173,9 @@ node conformance/queue.mutations.mjs
 
 | Break the reference this way | Vectors that catch it |
 |---|---|
-| Publish the log over an empty list, ignoring the read | 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 17, 18, 19, 20, 21, 23, 25, 26, 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 43, 45, 49, 50, 51, 52, 55, 56, 57, 58, 59, 60, 61, 62 |
-| Add at the top | 1, 4, 5, 6, 7, 9, 15, 20, 23, 25, 26, 30, 32, 34, 36, 37, 39, 40, 41, 43, 49, 52, 55, 56, 60 |
-| Add an item that is there again | 2, 7, 23, 26, 33, 34 |
+| Publish the log over an empty list, ignoring the read | 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 17, 18, 19, 20, 21, 23, 25, 26, 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 43, 45, 49, 50, 51, 52, 55, 56, 57, 58, 59, 60, 61, 62, 64, 65 |
+| Add at the top | 1, 4, 5, 6, 7, 9, 15, 20, 23, 25, 26, 30, 32, 34, 36, 37, 39, 40, 41, 43, 49, 52, 55, 56, 60, 64 |
+| Add an item that is there again | 2, 7, 26, 33, 34 |
 | Key on the item guid alone | 3, 47, 56, 61 |
 | Compare feed guids exactly | 7, 33, 47, 56, 59 |
 | Compare item guids case-blind | 3 |
@@ -189,9 +191,9 @@ node conformance/queue.mutations.mjs
 | Name only the event read in previous | 1, 9 |
 | Let previous grow past 10 | 1 |
 | Ignore previous when confirming | 10, 52 |
-| Confirm as soon as a relay said OK | 9, 23, 25, 26, 29, 51, 52 |
-| Confirm our own event at once | 23, 29, 52 |
-| Never confirm on our own event | 23, 29, 49, 51, 52 |
+| Confirm as soon as a relay said OK | 9, 23, 25, 26, 29, 51, 52, 64 |
+| Confirm our own event at once | 23, 29, 52, 64 |
+| Never confirm on our own event | 23, 29, 49, 51, 52, 64 |
 | Count the 30 s from created_at | 29 |
 | No default for a full chain | 25 |
 | Confirm on a short chain | 25 |
@@ -209,7 +211,7 @@ node conformance/queue.mutations.mjs
 | Accept any JSON array | 14, 36 |
 | Drop the public tags | 15 |
 | Carry the old alt and previous too | 1, 9, 15 |
-| Always publish | 2, 3, 7, 10, 16, 17, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 42, 43, 45, 50, 51, 55, 58, 61, 62 |
+| Always publish | 2, 3, 7, 10, 16, 17, 23, 25, 31, 34, 35, 36, 37, 38, 39, 40, 42, 43, 45, 50, 51, 55, 58, 61, 62, 64, 65 |
 | Compare the plaintext as it came | 16, 39 |
 | Put a move under the last entry named | 17 |
 | Put a move whose neighbours are gone at the end | 5, 17, 41, 58, 61 |
@@ -224,8 +226,8 @@ node conformance/queue.mutations.mjs
 | Count an event no relay took as sent | 26 |
 | Raise no mark after a publish | 23 |
 | Count every change in the log as sent | 49 |
-| Keep an unsent change that does nothing | 2, 26, 61 |
-| Drop a sent change that does nothing | 23, 26, 29, 51, 52 |
+| Keep an unsent change that does nothing | 2, 26, 61, 65 |
+| Drop a sent change that does nothing | 23, 26, 29, 51, 52, 64 |
 | Drop an add that 200 entries refuse | 50 |
 | Say an add that had no room was in the event | 50 |
 | No limit of 200 | 43, 50 |
@@ -235,13 +237,13 @@ node conformance/queue.mutations.mjs
 | Spread an event from the far future | 51 |
 | Send the old event again beside a new one | 51 |
 | Let our own next event confirm the one before it | 52 |
-| Ignore the notes | 30, 32, 33, 34, 35, 36, 37, 38, 40, 41, 43, 44, 55, 56, 57, 58, 59, 60, 61, 62 |
-| Write no taken tag | 30, 32, 33, 34, 35, 36, 37, 40, 41, 43, 55, 56, 57, 58, 59, 60 |
-| Ignore the taken tags | 31, 32, 33, 40, 45, 57 |
+| Ignore the notes | 30, 32, 33, 34, 35, 36, 37, 38, 40, 41, 43, 44, 55, 56, 57, 58, 59, 60, 61, 62, 64 |
+| Write no taken tag | 30, 32, 33, 34, 35, 36, 37, 40, 41, 43, 55, 56, 57, 58, 59, 60, 64 |
+| Ignore the taken tags | 31, 32, 33, 40, 45, 57, 64, 65 |
 | Put the taken id in the public tags | 30 |
 | Take notes in the order they arrive | 30, 34, 57 |
 | Take a note once per relay that sent it | 30 |
-| Write entries after the taken tags | 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 43, 44, 45, 55, 56, 57, 58, 59, 60 |
+| Write entries after the taken tags | 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 43, 44, 45, 55, 56, 57, 58, 59, 60, 64, 65 |
 | Remember taken episodes, not taken notes | 32, 43, 57 |
 | Leave a note for an episode that is there untaken | 33, 34, 41, 59 |
 | Take a note into a full queue | 34, 58 |
@@ -267,7 +269,7 @@ node conformance/queue.mutations.mjs
 | Publish to drop an old taken tag | 39 |
 | Rebuild a taken tag from its two values | 39 |
 | Take the notes after the log | 36, 41, 59 |
-| Take the notes before the log | 41 |
+| Take the notes before the log | 41, 64 |
 | Trust the sender's clock over our own screen | 41 |
 | Take anybody's note | 42 |
 | Take any kind | 42 |
@@ -275,8 +277,8 @@ node conformance/queue.mutations.mjs
 | Count expired taken tags toward the 300 | 43 |
 | Take a note that 200 entries refuse | 43, 58 |
 | Let a note push the queue past the byte limit | 43 |
-| Copy the note's entry as it came | 30, 32, 34, 35, 36, 37, 40, 41, 44, 55, 56, 60 |
-| Leave the app's name out | 30, 32, 34, 35, 36, 37, 40, 41, 44, 55, 56, 60 |
+| Copy the note's entry as it came | 30, 32, 34, 35, 36, 37, 40, 41, 44, 55, 56, 60, 64 |
+| Leave the app's name out | 30, 32, 34, 35, 36, 37, 40, 41, 44, 55, 56, 60, 64 |
 | Take a name of any length | 44 |
 | Cut a taken name at 39 | 44 |
 | Write over a closed queue | 45 |
@@ -305,19 +307,19 @@ node conformance/queue.mutations.mjs
 | Offer a closed queue | 54 |
 | Offer a queue under any name | 54 |
 | Refuse a name of 40 characters | 54 |
-| Take a note for any queue | 55 |
+| Take a note for any queue | 55, 65 |
 | Take a note that names no queue | 55 |
 | Take a note that names two queues | 55 |
 | Compare the address case-blind | 55 |
 | Compare the d of the address alone | 55 |
 | Say the queue outside | 46 |
 | Write a note that names no queue | 46 |
-| Ignore the position | 56, 57, 58, 59, 61, 62 |
+| Ignore the position | 56, 57, 58, 59, 61, 62, 64 |
 | Take any position as next | 56, 60 |
 | Lose a note with a position it does not know | 60 |
-| Put next at the top always | 56, 57, 59 |
+| Put next at the top always | 56, 57, 59, 64 |
 | Put next second always | 56, 57, 59, 62 |
-| Put next behind what plays, wherever that is | 56, 62 |
+| Put next behind what plays, wherever that is | 56, 59, 62 |
 | Count an unreadable entry as the first | 56 |
 | Leave an entry that is there where it is, for next | 59 |
 | Add an entry that is there again, for next | 59 |
@@ -337,4 +339,11 @@ node conformance/queue.mutations.mjs
 | Trust a read before every relay answered | 63 |
 | Count a silent relay as behind | 63 |
 | Count only an older event as behind | 63 |
+| Apply a change again to the event that has it | 64 |
+| Leave a change that is in the event read out of the next one | 64 |
+| Never apply a sent change again | 9, 23, 25, 51, 52, 64 |
+| Let an old removal undo a press that is taken | 65 |
+| Let a taken press undo a later removal | 31, 33, 65 |
+| Let a taken press undo every removal | 65 |
+| Let a note that is not taken stop a removal | 41, 64 |
 | Look at the events of every queue on a relay | 63 |

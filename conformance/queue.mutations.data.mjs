@@ -80,7 +80,7 @@ export const MUTATIONS = [
   ['Send the old event again beside a new one', ['resend: publish ? null : heal', 'resend: heal']],
   ['Let our own next event confirm the one before it', [CONFIRM_OWN, 'if (own && !behind && now - own.okAt >= STANDS) return true;']],
   // the add note
-  ['Ignore the notes', ['pending, candidates({ notes, list, pubkey, d, now })', 'pending, []']],
+  ['Ignore the notes', ['applied, candidates({ notes, list, pubkey, d, now })', 'applied, []']],
   ['Write no taken tag', ["      taken.push({ tag: ['taken', id, String(n.created_at)], id, at: n.created_at });\n", '']],
   ['Ignore the taken tags', ['    if (takenIds.has(event.id.slice(0, 16))) continue;\n', '']],
   ['Put the taken id in the public tags', ["tags: outerTags(d, event, turn === 'off'),", "tags: [...outerTags(d, event, turn === 'off'), ...takes.map((n) => ['taken', n.id])],"]],
@@ -113,7 +113,7 @@ export const MUTATIONS = [
   ['Rebuild a taken tag from its two values', ['taken.push({ tag, id: tag[1]', 'taken.push({ tag: tag.slice(0, 3), id: tag[1]']],
   ['Take the notes after the log', [SLOT, 'const slot = () => log.length;']],
   ['Take the notes before the log', [SLOT, 'const slot = () => 0;']],
-  ["Trust the sender's clock over our own screen", ['openedAt === null ? event.created_at : Math.min(event.created_at, openedAt)', 'event.created_at']],
+  ["Trust the sender's clock over our own screen", ['(openedAt === null ? event.created_at : Math.min(event.created_at, openedAt))', 'event.created_at']],
   ["Take anybody's note", ['event.kind !== NOTE_KIND || event.pubkey !== pubkey ||', 'event.kind !== NOTE_KIND ||']],
   ['Take any kind', ['event.kind !== NOTE_KIND || event.pubkey', 'event.pubkey']],
   ['No limit on taken tags', ['      && next.taken.filter(inDate(now)).length <= MAX_TAKEN\n', '']],
@@ -186,5 +186,13 @@ export const MUTATIONS = [
   ['Trust a read before every relay answered', ['set.every((a) => a.done))', 'set.some((a) => a.done))']],
   ['Count a silent relay as behind', ['set.filter((a) => a.done && (!mine(a)', 'set.filter((a) => (!mine(a)']],
   ['Count only an older event as behind', ['(!mine(a) || newer(event, mine(a)))', '(mine(a) && newer(event, mine(a)))']],
+  // a change that is done
+  ['Apply a change again to the event that has it', ['c.sent?.some((p) => p.id === event?.id) || isOutdone', 'isOutdone']],
+  ['Leave a change that is in the event read out of the next one', ['kept.filter((c) => result.did.get(c) !== null).map', 'kept.filter((c) => result.did.get(c) !== null && !applied.has(c)).map']],
+  ['Never apply a sent change again', ['c.sent?.some((p) => p.id === event?.id) || isOutdone', 'c.sent?.length || isOutdone']],
+  ['Let an old removal undo a press that is taken', [' || isOutdone(c, { notes, list, pubkey, d })', '']],
+  ['Let a taken press undo a later removal', [' || change.at >= pressedAt(n)) return false;', ') return false;']],
+  ['Let a taken press undo every removal', ['return add !== null && keyOf(add.item) === keyOf(change.item);', 'return add !== null;']],
+  ['Let a note that is not taken stop a removal', ['if (!list.taken.some((t) => t.id === n.event.id.slice(0, 16)) || ', 'if (']],
   ['Look at the events of every queue on a relay', ['const mine = (a) => newest(a.events, { pubkey, d });', 'const mine = (a) => a.events.reduce((b, e) => (!b || newer(e, b) ? e : b), null);']],
 ];

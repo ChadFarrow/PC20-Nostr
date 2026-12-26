@@ -260,6 +260,21 @@ listener sees it at 11:00 and deletes it at 11:01. Hence "or when this device
 first opened it, if that is earlier": nobody can act on an entry before their
 screen could show it.
 
+The same two cases come back one cycle later, and a second opinion found on 2026-12-25
+that the draft lost the second one there:
+
+<a id="once"></a>
+
+- **A change is applied to an event once.** A device removes `X`, the listener presses
+  for `X` again, and the device publishes both: `X` is on the list, and the note is
+  taken. Seconds later it reads its own event back. The removal is not final yet, so it
+  was applied again; the note was taken, so it was not. `X` was gone, with nothing left
+  to bring it back. A change that is in the event is now left alone.
+- **A press that another device took still counts.** The phone removes `X` offline at
+  10:00, the press comes at 11:00, and a laptop takes it. The phone comes back at 12:00
+  with its old removal and sees only a `taken` tag. The tag has a date, and that is
+  enough to know that the note is worth one decrypt.
+
 Notes are not kept in the log, because the `taken` tags already say what is still to
 do. That leaves nothing on the device that could disagree with the list.
 
@@ -441,11 +456,13 @@ Chad chose the new form for the queue on 2026-12-05.
 - **Inside the encryption, the index argument is moot.** It still matters for
   readers that share code with NIP-73 tools, and for any playlist format that
   uses the same tag.
-- **Kind `10333` keeps the feed-first form until favorites move**, so an app
-  that writes both reads two item forms.
-- **Do not run queue tags through a favorites merge.** The review's finding 3:
-  the favorites reference, and onlyboosts' vendored copy of it (PC20-Nostr
-  `ca652a9`), rewrite a four-value item-first tag with the wrong feed.
+- **Kind `10333` is still written feed-first**, though its readers take both forms
+  since 2026-12-25 ([PR 59](https://github.com/ChadFarrow/PC20-Nostr/pull/59)). So an
+  app that writes both kinds writes two item forms.
+- **Do not run queue tags through a favorites merge.** It bands entries by feed, which
+  is not the order of a queue. An app that vendored the favorites reference before
+  PR 59 also has the older fault: it rewrites a four-value item-first tag with the
+  wrong feed (the review's finding 3).
 
 ## Nothing in position 2
 <a id="no-url"></a>
@@ -552,8 +569,8 @@ cycle on any read older than that.
   A second device that reaches only those others reads an old list, with an old mark
   that agrees, and writes over the new one. So the event is spread at the next read.
   It costs no signature, and the change stays in the log until every relay that
-  answered has it. A relay that refuses the kind but answers a read keeps the change
-  in the log longer. That does no harm: the next writer's `previous` confirms it.
+  answered has it. A relay that [refuses the kind](#refuses) is left out of that: with
+  one device there is no next writer whose `previous` would confirm the change.
 - **Older is NIP-01's order**, not `created_at` alone: an event that lost a tie
   (same second, higher id) is older than the one that won it.
 - **Stop the cycle, do not just skip the publish.** A stale copy can make a
@@ -685,6 +702,10 @@ So what it says about the kind does not count, until it takes one.
   sends it with `false` when it holds a newer event.
 - **Why the second `error:` in a row counts.** An error that comes back each time is a
   refusal, whatever it is called, and would be a loop.
+- **A relay can say yes and keep nothing.** strfry can be set up to do that on purpose
+  (`ShadowReject`, the same file). One more try, and then it counts as one that refuses.
+- **Asked all the same.** The add app may have a note on that relay alone, and an event
+  proves itself: it is signed.
 - **Why relay.onlyboosts.social starts as one that refuses.** A new device has sent
   nothing, so it has no answer to go by. For this relay we know it. The first `OK`
   `true` ends it, so nobody has to change a list when Reed allows the kinds.

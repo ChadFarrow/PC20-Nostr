@@ -202,7 +202,7 @@ private (NIP-44 to your own key), and both name an episode the same way:
 
 An app that only adds never touches the queue itself, so a bug there cannot wipe
 it. The list names the notes it took, so an episode already played does not come
-back. Its 63 vectors run with `node --test conformance/queue.test.mjs`. No app
+back. Its 65 vectors run with `node --test conformance/queue.test.mjs`. No app
 writes it yet.
 [notes/pc20-queue-rationale.md](notes/pc20-queue-rationale.md) says why each
 rule is there, and why a queue is not a playlist.

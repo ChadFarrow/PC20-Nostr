@@ -151,7 +151,7 @@ export function gather({ answers, pubkey, d }) {
   return {
     event,
     trusted: event !== null || (set.length > 0 && set.every((a) => a.done)),
-    behind: event ? set.filter((a) => a.done && (!mine(a) || newer(event, mine(a)))).map((a) => a.relay) : [],
+    resendTo: event ? set.filter((a) => a.done && (!mine(a) || newer(event, mine(a)))).map((a) => a.relay) : [],
   };
 }
 
@@ -181,24 +181,38 @@ function expired(event, now) {
   return /^[0-9]+$/.test(e ?? '') && Number(e) <= now;
 }
 
+/**
+ * When a note was pressed, among the listener's own changes: at its date, but
+ * never after the moment this device could first show it.
+ */
+const pressedAt = ({ event, openedAt = null }) => (openedAt === null ? event.created_at : Math.min(event.created_at, openedAt));
+
 /** The notes this list may take: ours, for this queue, in date, not taken yet, and readable. Oldest first. */
 function candidates({ notes, list, pubkey, d, now }) {
   const takenIds = new Set(list.taken.map((t) => t.id));
   const seen = new Set();
   const out = [];
-  for (const { event, plaintext, openedAt = null } of notes) {
+  for (const note of notes) {
+    const { event, plaintext } = note;
     if (event.kind !== NOTE_KIND || event.pubkey !== pubkey || seen.has(event.id)) continue;
     seen.add(event.id);
     if (takenIds.has(event.id.slice(0, 16))) continue;
     if (event.created_at > now + AHEAD || expired(event, now)) continue;
     const add = readNote(plaintext, addressOf({ pubkey, d }));
     if (!add) continue;
-    // Where it stands among the listener's own changes: at the press, but never
-    // after the moment this device could first show it.
-    const at = openedAt === null ? event.created_at : Math.min(event.created_at, openedAt);
-    out.push({ ...add, id: event.id, created_at: event.created_at, at });
+    out.push({ ...add, id: event.id, created_at: event.created_at, at: pressedAt(note) });
   }
   return out.sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
+}
+
+/** Was this removal made before a press for the same episode that the list has taken? Then the press stands. */
+function isOutdone(change, { notes, list, pubkey, d }) {
+  return change.op === 'remove' && notes.some((n) => {
+    if (n.event.kind !== NOTE_KIND || n.event.pubkey !== pubkey) return false;
+    if (!list.taken.some((t) => t.id === n.event.id.slice(0, 16)) || change.at >= pressedAt(n)) return false;
+    const add = readNote(n.plaintext, addressOf({ pubkey, d }));
+    return add !== null && keyOf(add.item) === keyOf(change.item);
+  });
 }
 
 // --- the replay --------------------------------------------------------------
@@ -247,8 +261,9 @@ function apply(entries, change, playing) {
 /**
  * The log and the notes, applied to what was read. The log keeps its own order;
  * each note goes in before the first change made at or after the note's time.
+ * The changes in `done` keep their place in that order and do nothing.
  */
-function replay(list, log, notes, playing) {
+function replay(list, log, done, notes, playing) {
   const entries = [...list.entries];
   const taken = [...list.taken];
   const did = new Map();
@@ -260,7 +275,7 @@ function replay(list, log, notes, playing) {
       const id = n.id.slice(0, 16);
       taken.push({ tag: ['taken', id, String(n.created_at)], id, at: n.created_at });
     }
-    if (i < log.length) did.set(log[i], apply(entries, log[i], playing));
+    if (i < log.length) did.set(log[i], done.has(log[i]) ? false : apply(entries, log[i], playing));
   }
   return { entries, taken, did };
 }
@@ -269,12 +284,12 @@ const inDate = (now) => (t) => now - t.at < TAKEN_LIFE;
 const toTags = (list, now) => [...list.entries.map((e) => e.tag), ...list.taken.filter(inDate(now)).map((t) => t.tag)];
 
 /** Splits the notes into those this list takes now and those that wait for room. */
-function admit(list, log, notes, playing, now) {
+function admit(list, log, done, notes, playing, now) {
   const takes = [];
   const waiting = [];
-  let base = replay(list, log, takes, playing);
+  let base = replay(list, log, done, takes, playing);
   for (const n of notes) {
-    const next = replay(list, log, [...takes, n], playing);
+    const next = replay(list, log, done, [...takes, n], playing);
     const grows = next.entries.length > base.entries.length;
     const room = !(grows && itemCount(base) >= FULL)
       && [...takes, n].every((t) => next.did.get(t) !== null)
@@ -337,11 +352,13 @@ export function plan({ now, pubkey, d, read, mark = null, staleSince = null, log
   // 4. Drop what is final.
   const pending = turn === 'off' ? [] : log.filter((c) => !isFinal(c, read, now));
 
-  // 5. Replay the log and the notes.
+  // 5. Replay the log and the notes, but no change that is in this event already,
+  // and no removal that a later press has undone.
+  const applied = new Set(pending.filter((c) => c.sent?.some((p) => p.id === event?.id) || isOutdone(c, { notes, list, pubkey, d })));
   const nowPlaying = known(playing) ? keyOf(playing) : null;
   const { result, takes, waiting } = turn === 'off'
     ? { result: { entries: [], taken: list.taken, did: new Map() }, takes: [], waiting: [] }
-    : admit(list, pending, candidates({ notes, list, pubkey, d, now }), nowPlaying, now);
+    : admit(list, pending, applied, candidates({ notes, list, pubkey, d, now }), nowPlaying, now);
   const kept = pending.filter((c) => c.sent?.length || result.did.get(c) !== false);
 
   const seen = new Set();

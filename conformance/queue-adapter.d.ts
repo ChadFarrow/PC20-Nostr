@@ -63,7 +63,7 @@ export interface Read {
   /** The newest event of this queue, by kind, pubkey and `d`, or null when the relays have none. */
   event: NostrEvent | null;
   plaintext: string | null;
-  /** True when a relay that answered this read returned an older event, or none. Absent: false. */
+  /** True when a relay that answered this read returned an older event, or none: `resendTo` of `gather` is not empty. Absent: false. */
   behind?: boolean;
 }
 
@@ -73,13 +73,16 @@ export interface Answer {
   events: NostrEvent[];
   /** It said that this was all (EOSE). False: silent, or closed for a reason that passes. */
   done: boolean;
-  /** Its last word on this kind was no. See "A relay that refuses" in the spec. */
+  /** It is one that refuses this kind. See "A relay that refuses" in the spec. */
   refuses: boolean;
 }
 
 export interface Note {
   event: NostrEvent;
-  /** Null when it did not decrypt, or when you did not open it because the list names it already. */
+  /**
+   * Null when it did not decrypt, or when you did not open it because the list names
+   * it already. Open that one too when the log has a `remove` from before its date.
+   */
   plaintext: string | null;
   /** When this device first opened it. Null, or absent: never before now. */
   openedAt?: number | null;
@@ -142,9 +145,9 @@ export function plan(input: PlanInput): Plan;
 
 /**
  * Step 1: the newest event of the queue, whether the read is trusted, and the
- * relays to send that event to again. Vector 63.
+ * relays that are behind, to send that event to again. Vector 63.
  */
-export function gather(input: { answers: Answer[] } & Queue): { event: NostrEvent | null; trusted: boolean; behind: string[] };
+export function gather(input: { answers: Answer[] } & Queue): { event: NostrEvent | null; trusted: boolean; resendTo: string[] };
 
 /**
  * The change to log when an entry starts to play, by a press or because the one
