@@ -15,7 +15,7 @@ import path from 'node:path';
 const ADAPTER = process.env.PC20_QUEUE_ADAPTER
   ? await import(pathToFileURL(path.resolve(process.env.PC20_QUEUE_ADAPTER)).href)
   : await import('./reference/queue.mjs');
-const { newest, openQueues, plan, mayPublish, settle, addNote, offer } = ADAPTER;
+const { newest, openQueues, gather, plan, start, mayPublish, settle, addNote, offer } = ADAPTER;
 
 const ROLES = ADAPTER.roles ?? ['queue', 'add'];
 const forRole = (role) => (name, fn) => run(name, { skip: ROLES.includes(role) ? false : `the adapter is not a ${role} app` }, fn);
@@ -30,6 +30,7 @@ const OTHER = 'b2'.repeat(32);
 const D = ADAPTER.d ?? 'boostmebitch';
 const RADIO = 'some-other-radio';
 const MINE = { pubkey: ME, d: D };
+const TO = ['a', `32334:${ME}:${D}`];
 const NOW = 1_800_000_000;
 const DAY = 86_400;
 const ID = (label) => createHash('sha256').update(label).digest('hex');
@@ -59,19 +60,19 @@ const remove = (item, o = {}) => ({ ...add(item, o), op: 'remove' });
 const move = (item, after, o = {}) => ({ ...add(item, o), op: 'move', after });
 const sentIn = (event, okAt = event.created_at) => ({ sent: [{ id: event.id, created_at: event.created_at, okAt }] });
 
-function note(label, item, { word = 'add', app = 'OnlyBoosts', created_at = NOW - 600, tags, inner, openedAt, pubkey = ME, kind = 8334 } = {}) {
+function note(label, item, { word = 'add', to = TO, position, app = 'OnlyBoosts', created_at = NOW - 600, tags, inner, openedAt, pubkey = ME, kind = 8334 } = {}) {
   return {
     event: {
       id: ID(label), kind, pubkey, created_at, content: `sealed ${label}`,
       tags: tags ?? [['alt', 'PC 2.0 Up Next queue note (private)'], ['expiration', String(created_at + 30 * DAY)]],
     },
-    plaintext: inner === undefined ? JSON.stringify([['action', word], e(item), ...(app === null ? [] : [['client', app]])]) : inner,
+    plaintext: inner === undefined ? JSON.stringify([['action', word], to, e(item), ...(position === undefined ? [] : [['position', position]]), ...(app === null ? [] : [['client', app]])]) : inner,
     ...(openedAt === undefined ? {} : { openedAt }),
   };
 }
 const took = (nt) => ['taken', nt.event.id.slice(0, 16), String(nt.event.created_at)];
 
-const cycle = (o) => plan({ now: NOW, ...MINE, mark: null, staleSince: null, log: [], notes: [], turn: null, ...o });
+const cycle = (o) => plan({ now: NOW, ...MINE, mark: null, staleSince: null, log: [], notes: [], playing: null, turn: null, ...o });
 const inside = (r) => { assert.ok(r.publish, `expected a publish, got ${r.status}`); return r.publish.plaintext === '' ? [] : JSON.parse(r.publish.plaintext); };
 const nothing = (r, status) => { assert.equal(r.publish, null); assert.equal(r.status, status); };
 const outer = (r, name) => r.publish.tags.filter((t) => t[0] === name);
@@ -433,22 +434,22 @@ test('34. A full queue: the note waits, and is not taken', () => {
 test('35. A word this version does not know: nothing, and not taken', () => {
   const words = ['remove', 'move', 'clear', 'Add', ''].map((word) => note(`w ${word}`, A, { word }));
   const bare = [
-    note('no word', X, { inner: JSON.stringify([e(X)]) }),
-    note('late word', X, { inner: JSON.stringify([e(X), ['action', 'add']]) }),
+    note('no word', X, { inner: JSON.stringify([TO, e(X)]) }),
+    note('late word', X, { inner: JSON.stringify([TO, e(X), ['action', 'add']]) }),
   ];
   const r = cycle({ read: list('E0', [e(A), e(B)]), notes: [...words, ...bare] });
   nothing(r, 'idle');
   assert.deepEqual(r.queue.map((q) => q.itemGuid), ['a', 'b'], 'A is still there: nothing sends a remove');
   assert.deepEqual(r.waiting, [], 'and it does not wait for room');
   // A tag that `add` does not define is ignored.
-  const later = note('later', X, { inner: JSON.stringify([['action', 'add'], e(X), ['after', 'z'], ['client', 'OnlyBoosts']]) });
+  const later = note('later', X, { inner: JSON.stringify([['action', 'add'], TO, e(X), ['after', 'z'], ['client', 'OnlyBoosts']]) });
   assert.deepEqual(inside(cycle({ read: list('E0', []), notes: [later] })), [e(X, 'OnlyBoosts'), took(later)]);
 });
 
 test('36. A note that does not open stops nothing', () => {
   const bad = [
-    null, '', '{}', 'not json', '[]', '[["action","add"]]', JSON.stringify([['action', 'add'], ['i', 'podcast:item:guid:x']]),
-    JSON.stringify([['action', 'add'], e(X), e(Y)]), JSON.stringify([['action', 'add'], 7]),
+    null, '', '{}', 'not json', '[]', JSON.stringify([['action', 'add'], TO]), JSON.stringify([['action', 'add'], TO, ['i', 'podcast:item:guid:x']]),
+    JSON.stringify([['action', 'add'], TO, e(X), e(Y)]), JSON.stringify([['action', 'add'], TO, e(X), 7]),
   ].map((inner, k) => note(`bad ${k}`, X, { inner }));
   nothing(cycle({ read: list('E0', [e(A)]), notes: bad }), 'idle');
   const N = note('N', Y);
@@ -552,7 +553,7 @@ test('43. At a limit a note waits, and the listener\'s own changes still go', ()
 
 test('44. Only the pair and the app\'s name leave the note', () => {
   const messy = (client) => note('N', X, {
-    inner: JSON.stringify([['action', 'add'], ['i', 'podcast:item:guid:x', 'https://private.example/feed?token=1', `podcast:guid:${F.toUpperCase()}`, 'junk'], ...(client === undefined ? [] : [['client', client]])]),
+    inner: JSON.stringify([['action', 'add'], TO, ['i', 'podcast:item:guid:x', 'https://private.example/feed?token=1', `podcast:guid:${F.toUpperCase()}`, 'junk'], ...(client === undefined ? [] : [['client', client]])]),
   });
   const entry = (client) => inside(cycle({ read: list('E0', []), notes: [messy(client)] }))[0];
   assert.deepEqual(entry('OnlyBoosts'), e(X, 'OnlyBoosts'), 'no hint, a lower-case feed guid, no junk');
@@ -591,14 +592,20 @@ test('45. Off closes the queue, and only the switch opens it again', () => {
 
 addTest('46. The note one press writes', () => {
   const Q = it('https://h.example/ep?id=1', F.toUpperCase());
-  const w = addNote({ item: Q, app: 'OnlyBoosts', now: NOW });
+  const press = (o) => addNote({ item: Q, app: 'OnlyBoosts', queue: MINE, position: 'next', now: NOW, ...o });
+  const w = press();
   assert.equal(w.kind, 8334);
   assert.equal(w.created_at, NOW);
   assert.deepEqual(w.tags, [['alt', 'PC 2.0 Up Next queue note (private)'], ['expiration', String(NOW + 30 * DAY)]], 'nothing else in the open');
   assert.ok(!w.plaintext.includes('?'));
-  assert.deepEqual(JSON.parse(w.plaintext), [['action', 'add'], e(it('https://h.example/ep?id=1', F)), ['client', 'OnlyBoosts']]);
-  assert.equal(addNote({ item: it('x', ''), app: 'OnlyBoosts', now: NOW }), null, 'no feed guid, no note');
-  assert.equal(addNote({ item: it('', F), app: 'OnlyBoosts', now: NOW }), null);
+  assert.deepEqual(JSON.parse(w.plaintext), [['action', 'add'], TO, e(it('https://h.example/ep?id=1', F)), ['position', 'next'], ['client', 'OnlyBoosts']]);
+  assert.equal(press({ item: it('x', '') }), null, 'no feed guid, no note');
+  assert.equal(press({ item: it('', F) }), null);
+  // The end: said, or left out.
+  const last = JSON.parse(press({ position: 'end' }).plaintext).filter((t) => t[0] === 'position');
+  assert.ok(last.length === 0 || (last.length === 1 && last[0][1] === 'end'));
+  // To the queue that the listener chose.
+  assert.deepEqual(JSON.parse(press({ queue: { pubkey: ME, d: RADIO } }).plaintext)[1], ['a', `32334:${ME}:${RADIO}`]);
 });
 
 addTest('47. The button', () => {
@@ -719,4 +726,166 @@ addTest('54. The queues a listener has', () => {
   const odd = ['', 'Loud', 'two words', 'a:b', 'n'.repeat(41)].map((d, k) => list(`odd ${k}`, [], { d }).event);
   assert.deepEqual(names([...odd, { ...ours, tags: ours.tags.slice(1) }, { ...ours, pubkey: OTHER }, { ...ours, kind: 32333 }]), []);
   assert.deepEqual(names([list('long', [], { d: 'n'.repeat(40) }).event]), ['n'.repeat(40)]);
+});
+
+test('55. A note for another queue is not taken', () => {
+  const read = list('E0', [e(A)]);
+  const others = [
+    `32334:${ME}:${RADIO}`, `32334:${OTHER}:${D}`, `10334:${ME}:${D}`, `32334:${ME}:${D.toUpperCase()}`, `32334:${ME}:`, D, '',
+  ].map((a) => note(`to ${a}`, X, { to: ['a', a] }));
+  const inner = (...tags) => JSON.stringify([['action', 'add'], ...tags, e(X)]);
+  const none = note('to none', X, { inner: inner() });
+  const two = note('to two', X, { inner: inner(TO, ['a', `32334:${ME}:${RADIO}`]) });
+  const r = cycle({ read, notes: [...others, none, two] });
+  nothing(r, 'idle');
+  assert.deepEqual(r.queue.map((q) => q.itemGuid), ['a']);
+  // In a full queue it does not wait either.
+  assert.deepEqual(cycle({ read: list('E0', many(50).map((x) => e(x))), notes: others }).waiting, []);
+  // Ours in the same cycle goes in. A relay hint behind the address is no part of it.
+  const N = note('N', X, { to: [...TO, 'wss://relay.example'] });
+  assert.deepEqual(inside(cycle({ read, notes: [...others, N] })), [e(A), e(X, 'OnlyBoosts'), took(N)]);
+});
+
+// --- where a note goes, and what plays ---------------------------------------
+
+const next = (label, item, o = {}) => note(label, item, { position: 'next', ...o });
+const OB = (item) => e(item, 'OnlyBoosts');
+const order = (r) => inside(r).filter((t) => t[0] === 'i').map((t) => t[1].slice('podcast:item:guid:'.length)).join(' ');
+
+test('56. "next" is behind the item that plays, or else at the top', () => {
+  const N = next('N', X);
+  const E0 = list('E0', [e(A), e(B)]);
+  const at = (playing, read = E0) => inside(cycle({ read, notes: [N], playing }));
+  assert.deepEqual(at(A), [e(A), OB(X), e(B), took(N)]);
+  assert.deepEqual(at(it('a', F.toUpperCase())), [e(A), OB(X), e(B), took(N)], 'the pair, as everywhere');
+  assert.deepEqual(at(null), [OB(X), e(A), e(B), took(N)], 'nothing plays here');
+  assert.deepEqual(at(B), [OB(X), e(A), e(B), took(N)], 'what plays here is not the first entry');
+  assert.deepEqual(at(H), [OB(X), e(A), e(B), took(N)], 'what plays here is not on the queue');
+  assert.deepEqual(at(it('a', G)), [OB(X), e(A), e(B), took(N)], 'the same item guid in another feed');
+  assert.deepEqual(at(null, list('E0', [])), [OB(X), took(N)]);
+  // An entry nobody here can read is not what plays.
+  assert.deepEqual(at(A, list('E0', [['x', 'y'], e(A), e(B)])), [['x', 'y'], e(A), OB(X), e(B), took(N)]);
+  // "end", said or not, is the bottom, whatever plays.
+  for (const position of ['end', undefined]) {
+    const M = note('M', X, { position });
+    assert.deepEqual(inside(cycle({ read: E0, notes: [M], playing: A })), [e(A), e(B), OB(X), took(M)]);
+  }
+});
+
+test('57. Two "next" notes: the later press plays first, however they arrive', () => {
+  const E0 = list('E0', [e(A), e(B)]);
+  const N1 = next('N1', X, { created_at: NOW - 900 });
+  const N2 = next('N2', Y, { created_at: NOW - 600 });
+  const once = cycle({ read: E0, notes: [N2, N1], playing: A });
+  assert.deepEqual(inside(once), [e(A), OB(Y), OB(X), e(B), took(N1), took(N2)]);
+  const first = signed('P', cycle({ read: E0, notes: [N1], playing: A }));
+  assert.deepEqual(inside(cycle({ now: NOW + 9, read: first, notes: [N1, N2], playing: A })), inside(once), 'one by one is the same');
+  assert.equal(order(cycle({ read: E0, notes: [N1, N2] })), 'y x a b', 'at the top too');
+});
+
+test('58. "next" in a full queue waits as any note, and pushes nothing off', () => {
+  const fifty = many(50);
+  const E0 = list('E0', fifty.map((x) => e(x)));
+  const N = next('N', X, { created_at: NOW - 900 });
+  const r = cycle({ read: E0, notes: [N], playing: fifty[0] });
+  nothing(r, 'idle');
+  assert.deepEqual(r.waiting, [N.event.id]);
+  assert.equal(r.queue.length, 50);
+  // The first entry ends, the second starts: there is room, and "next" is behind what plays now.
+  const log = [remove(fifty[0]), start({ id: 'go', item: fifty[1], queue: fifty.slice(1), at: NOW - 59 })].filter(Boolean);
+  const after = cycle({ read: E0, log, notes: [N], playing: fifty[1] });
+  assert.deepEqual(inside(after), [e(fifty[1]), OB(X), ...fifty.slice(2).map((x) => e(x)), took(N)]);
+  // 200 entries of any sort.
+  const odd = Array.from({ length: 199 }, (_, i) => ['x', String(i)]);
+  assert.deepEqual(cycle({ read: list('E0', [e(A), ...odd]), notes: [N], playing: A }).waiting, [N.event.id]);
+});
+
+test('59. "next" for an episode that is there moves it', () => {
+  const N = next('N', X);
+  const kept = ['i', 'podcast:item:guid:x', 'hint', `podcast:guid:${F.toUpperCase()}`, 'Another App', 'more'];
+  const E0 = list('E0', [e(A), e(B), e(C), kept]);
+  const r = cycle({ read: E0, notes: [N], playing: A });
+  assert.deepEqual(inside(r), [e(A), kept, e(B), e(C), took(N)], 'one entry, its bytes as they were');
+  assert.deepEqual(inside(cycle({ read: E0, notes: [N] })), [kept, e(A), e(B), e(C), took(N)]);
+  // The one that plays stays, and the note is taken.
+  assert.deepEqual(inside(cycle({ read: E0, notes: [next('NA', A)], playing: A })), [e(A), e(B), e(C), kept, took(next('NA', A))]);
+  // It needs no room.
+  const full = cycle({ read: list('E0', [...many(60).map((x) => e(x)), e(X)]), notes: [N], playing: it('n0') });
+  assert.deepEqual(full.waiting, []);
+  assert.deepEqual(inside(full).slice(0, 3), [e(it('n0')), e(X), e(it('n1'))]);
+  assert.equal(inside(full).length, 62);
+  // Deleted after the press: it stays off.
+  assert.equal(order(cycle({ read: E0, log: [remove(X, { at: NOW - 300 })], notes: [N], playing: A })), 'a b c');
+});
+
+test('60. A position this version does not know is the end', () => {
+  const E0 = list('E0', [e(A), e(B)]);
+  for (const position of ['first', 'Next', 'next ', '', '2']) {
+    const N = note('N', X, { position });
+    assert.deepEqual(inside(cycle({ read: E0, notes: [N], playing: A })), [e(A), e(B), OB(X), took(N)], JSON.stringify(position));
+  }
+  const bare = note('bare', X, { inner: JSON.stringify([['action', 'add'], TO, e(X), ['position'], ['client', 'OnlyBoosts']]) });
+  assert.deepEqual(inside(cycle({ read: E0, notes: [bare], playing: A })), [e(A), e(B), OB(X), took(bare)]);
+});
+
+test('61. The item that starts goes to the top', () => {
+  const E0 = list('E0', [e(A), e(B), e(C)]);
+  const queue = [A, B, C];
+  const go = (item, o = {}) => [start({ id: `s${++n}`, item, queue, at: NOW - 60, ...o })].filter(Boolean);
+  assert.equal(order(cycle({ read: E0, log: go(C), playing: C })), 'c a b', 'the rest keeps its order');
+  // Not on the queue: it adds nothing and moves nothing.
+  assert.deepEqual(go(X), []);
+  assert.deepEqual(go(it('a', G)), [], 'the pair, not the item guid');
+  nothing(cycle({ read: E0, playing: X }), 'idle');
+  // The first entry starts: nothing to say.
+  const same = cycle({ read: E0, log: go(A), playing: A });
+  nothing(same, 'idle');
+  assert.deepEqual(same.log, []);
+  // A ended and B went on. A "next" that was pressed before that, and comes in now, is behind B.
+  const N = next('N', X);
+  const log = [remove(A, { at: NOW - 61 }), ...go(B, { queue: [B, C] })];
+  assert.equal(order(cycle({ read: E0, log, notes: [N], playing: B })), 'b x c');
+});
+
+test('62. Another device puts an entry above the one that plays here', () => {
+  const E0 = list('E0', [e(X), e(A), e(B)]);
+  const r = cycle({ read: E0, playing: A });
+  nothing(r, 'idle');
+  assert.deepEqual(r.queue.map((q) => q.itemGuid), ['a', 'x', 'b'], 'what plays here shows first');
+  // So the screen is right, and two devices that play do not take turns for ever.
+  const N = next('N', Y);
+  const later = cycle({ read: E0, notes: [N], playing: A });
+  assert.equal(order(later), 'y x a b');
+  assert.deepEqual(later.queue.map((q) => q.itemGuid), ['a', 'y', 'x', 'b']);
+  assert.deepEqual(cycle({ read: E0, playing: H }).queue.map((q) => q.itemGuid), ['x', 'a', 'b']);
+});
+
+// --- a relay that does not take the kind -------------------------------------
+
+test('63. A relay that refuses the kind is not in the set', () => {
+  const P = list('P', [e(A)], { created_at: 200 }).event;
+  const old = list('old', [e(B)], { created_at: 100 }).event;
+  const says = (relay, events, o = {}) => ({ relay, events, done: true, refuses: false, ...o });
+  const no = { refuses: true };
+  const at = (...answers) => gather({ answers, ...MINE });
+  // It has nothing, and it is not behind: no event goes there again and again, and the change becomes final.
+  const r = at(says('one', [P]), says('two', []), says('three', [old]), says('no', [], no));
+  assert.equal(r.event.id, P.id);
+  assert.equal(r.trusted, true);
+  assert.deepEqual([...r.behind].sort(), ['three', 'two']);
+  assert.deepEqual(at(says('one', [P]), says('no', [], no)).behind, []);
+  assert.deepEqual(at(says('one', [P]), says('no', [old], no)).behind, [], 'nor with an old copy from before');
+  // Its "nothing" is no answer: alone it proves no empty queue, and it does not spoil the others' answer.
+  assert.equal(at(says('no', [], no)).trusted, false);
+  assert.equal(at(says('one', []), says('no', [], no)).trusted, true);
+  assert.equal(at(says('one', []), says('no', [], { ...no, done: false })).trusted, true, 'nobody waits for it');
+  // The others still count as before.
+  assert.equal(at().trusted, false);
+  assert.equal(at(says('one', []), says('slow', [], { done: false })).trusted, false);
+  assert.deepEqual(at(says('one', [P]), says('slow', [], { done: false })).behind, [], 'silence is not an old answer');
+  // An event is an event, whoever kept it.
+  assert.equal(at(says('one', [old]), says('no', [P], no)).event.id, P.id);
+  assert.deepEqual(at(says('one', [old]), says('no', [P], no)).behind, ['one']);
+  // Another queue on the same relay does not count.
+  assert.deepEqual(at(says('one', [P]), says('two', [list('radio', [], { created_at: 300, d: RADIO }).event])).behind, ['two']);
 });

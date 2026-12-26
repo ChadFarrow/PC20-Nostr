@@ -153,6 +153,58 @@ for something. A word outside would say what.
 it leaves the note alone, so a new word reaches old apps as nothing at all. That
 only works if `add` never changes its meaning, so it does not.
 
+### The note names its queue, inside
+<a id="note-queue"></a>
+
+A listener can have several queues, so a note must say which. Reed proposed the
+address, `32334:<pubkey>:<d>`, the value that Nostr puts in an `a` tag.
+
+**Inside or outside?** Outside, a queue app can ask a relay for its own notes only
+(`#a`), and its signer never opens one for another app. That is a real gain, but only
+for a listener with two queue apps, and there is one today. Inside costs that
+listener one decrypt per foreign note on each device, once, because a device keeps
+what a note said. The gain in privacy is small as well: the list shows its `d` anyway.
+What decides it: a tag outside can be added later, when a second queue app asks for
+it, and one that is out cannot be taken back. With two queues it would also say which
+one each press was for.
+
+**No note without a queue.** "No `a` tag means the only queue there is" would put one
+note on two lists as soon as a second app has one.
+
+**The whole address, not the `d` alone.** The pubkey says nothing new, as the note is
+signed by the same key. But the address is what every other Nostr tool calls the
+queue, and it costs nobody anything: one note is one small event.
+
+### Where the episode goes
+<a id="position"></a>
+
+Reed asked for "end" and "next", with next "directly after what is playing". That
+needs the [playing item to be first](#head).
+
+- **Behind what plays on the device that takes the note.** That device knows only
+  its own player. When nothing plays there, or something that is not the first entry,
+  the top is what plays next.
+- **The later of two presses plays first.** Each `next` goes to the same place, so the
+  second one lands above the first. The other order would need a memory of which
+  entries came by `next`, and the result would depend on whether the notes came in one
+  cycle or in two.
+- **An episode that is there moves.** Somebody who presses "Play next" on the
+  fourteenth entry wants to hear it next. Nothing is deleted or added; the queue app
+  makes the move.
+- **A full queue does not make room for `next`.** To push the last entry off is a
+  delete, and only the listener deletes.
+- **An unknown word is the end.** An unknown *action* is left alone, because nobody
+  can guess what it wants. An unknown *place* still names an episode that the listener
+  wants, and the end is the one place that is never wrong.
+
+### Show the queue
+<a id="show-it"></a>
+
+Reed: otherwise "a listener will reasonably ask what queue they just added to". It is
+a SHOULD, because an app whose signer cannot decrypt can still add. An add app that
+shows the queue still writes nothing to it. The `taken` tags tell it which of its own
+notes are in.
+
 ### One press, one signed event
 <a id="one-press"></a>
 
@@ -369,10 +421,11 @@ kind, the date, the expiration and the size, and so count the presses and date t
 The kind itself says "this person uses a synced queue". An `alt` with the app's name
 would say where they were browsing, so it has none.
 
-The size says little. NIP-44 pads: a note with UUID guids is 160 bytes inside and
-304 outside, and so is any note from 129 to 160 bytes. A long item guid, such as a URL, moves
-it to the next step, so a note for a show with long guids can look different from
-the rest.
+The size says little. NIP-44 pads: a note with UUID guids is about 272 bytes inside
+and 516 outside, and so is any note from 257 to 320 bytes. "End" and "next" look the
+same, and so do queues with any `d`. A long item guid, such as a
+URL, moves it to the next step, so a note for a show with long guids can look different
+from the rest.
 
 ## The item comes first
 <a id="item-first"></a>
@@ -521,8 +574,33 @@ The `created_at` rule is the review's: max(now, read + 1). A device with a slow
 clock otherwise signs an event older than the one it read, and the relays keep
 the older one.
 
-## The entry stays while it plays
+## The playing item is first
 <a id="head"></a>
+
+Until 2026-12-25 a listener could start any entry and it played where it stood. Reed
+did that every day, because to move an episode up took many taps
+([boostmebitch#1064](https://github.com/ChadFarrow/boostmebitch/issues/1064)). With
+the playing item always first, the list reads "now playing, then what comes next", on
+every device, and "next" has one meaning.
+
+- **A `move`, not a new change.** The log had one for "to the top" already, and it
+  replays like any other.
+- **Written when the entry is first already**, because the list that it is applied to
+  may be another one. A ends, B goes on, and only then an old `next` note comes in: at
+  the time of its press A was still first, so it lands above B. The move of B, made
+  later, puts it right. With nothing to move, the change is dropped and nothing is
+  published.
+
+### Two devices that play
+<a id="two-players"></a>
+
+A phone plays A. A laptop where nothing plays takes a `next` note and puts X at the
+top. If the phone then published "A is first", and a second device that plays B did
+the same, each would answer the other for ever. So only a press, or the next entry's
+start, moves an entry. The phone shows A first by itself, and plays X after it, which
+is what the listener asked for.
+
+### The entry stays while it plays
 
 Boost Me Bitch removes a queue entry when it ends or the listener steps past
 it, not when it starts (`handlePlaybackEnded` and `stepTo` in `lib/store.ts`,
@@ -562,8 +640,8 @@ See [Sizes](#sizes).
 Two apps that read and write different relays do not see each other's
 changes. The only set both can work out on their own is the user's NIP-65
 write relays, so the spec makes that the base. A user with no NIP-65 list needs
-more, so three relays are named for everybody: nos.lol, relay.primal.net and
-relay.ditto.pub. All three answered a REQ for both kinds on 2026-12-25. **An answer
+more, so some relays are named for everybody. The first three are nos.lol,
+relay.primal.net and relay.ditto.pub. All three answered a REQ for both kinds on 2026-12-25. **An answer
 to a read is not a yes to a write**: whether they store the kinds is not measured,
 because that takes a real event. relay.fountain.fm closed both REQs with "kinds not
 supported", so it is no use here. The defaults on 2026-12-05, from the
@@ -577,6 +655,42 @@ supported", so it is no use here. The defaults on 2026-12-05, from the
   relay.mostr.pub, plus NIP-65. It stopped reading relay.damus.io on
   2026-10-30, when that relay answered nothing; it still publishes there.
 - **Both read only nos.lol and relay.primal.net by default.**
+
+**relay.onlyboosts.social** is the fourth. Reed asked for it, and Chad said yes on
+2026-12-25, for these two kinds and for nothing else: boost notes stay as they are, and
+favorites, settings and the rest never go there. The relay's owner must allow the
+kinds first.
+
+### A relay that refuses
+<a id="refuses"></a>
+
+A relay that does not take a kind can still answer a read of it, with nothing.
+relay.onlyboosts.social did so on 2026-12-25: an EOSE and no event. Without a rule,
+that one honest answer breaks three others:
+
+- **The trusted read.** When only that relay is reached, "nobody has a queue" looks
+  proven, and a new device starts an empty one over the real one.
+- **A relay that is behind gets the event again.** It is behind at every read, so it
+  gets the event at every read, for ever.
+- **A change is final when no relay is behind.** It never is.
+
+So what it says about the kind does not count, until it takes one.
+
+- **Why not go by the text of the refusal.**
+  [NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md) has no prefix for
+  "I do not take this kind": a relay may say `blocked:`, `restricted:`, or `error:`
+  "for when none of that fits". So every no counts but the few that are clearly
+  something else. `replaced:` is not in NIP-01;
+  [strfry](https://github.com/hoytech/strfry/blob/1d71b84/src/apps/relay/RelayWriter.cpp)
+  sends it with `false` when it holds a newer event.
+- **Why the second `error:` in a row counts.** An error that comes back each time is a
+  refusal, whatever it is called, and would be a loop.
+- **Why relay.onlyboosts.social starts as one that refuses.** A new device has sent
+  nothing, so it has no answer to go by. For this relay we know it. The first `OK`
+  `true` ends it, so nobody has to change a list when Reed allows the kinds.
+- **What is left.** The same can happen with a listener's own relay that a new device
+  does not know yet: alone, reached first, and empty. That is rule 1 of favorites,
+  with the same limit.
 
 ## Signers
 <a id="signers"></a>
@@ -619,7 +733,8 @@ Computed on 2026-12-25: "OnlyBoosts" at position 4 makes an entry 130 bytes, and
 | 200 | 300 | 38,801 | 54,704 |
 | 200 | 400 | 43,001 | 65,628 |
 
-An add note is 160 bytes of plaintext and 304 of `content`.
+An add note is about 272 bytes of plaintext and 516 of `content`. The address of the
+queue is 92 of them.
 
 The 60,000-byte plaintext limit falls at about 508 entries. Item guids that are
 URLs make each entry longer, so the limit comes sooner.
@@ -633,6 +748,10 @@ URLs make each entry longer, so the limit comes sooner.
   That is design A again, with one more event.
 - **A `taken` list in an event of its own.** The entry and the tag could then be
   lost apart, which is the one thing they must not do.
+- **The queue's address in a public tag of the note.** See
+  [The note names its queue](#note-queue).
+- **A number for the place.** "Third" means another episode by the time the note is
+  taken. "End" and "next" still mean the same.
 - **One event per entry (design C).** An addressable event per item, with a
   rank tag for order. No write is lost between apps. Rejected: a queue of 50 is
   50 events, a clear or a reorder is many signatures — a NIP-46 or NIP-55
@@ -678,12 +797,13 @@ signer may ask the listener at the encrypt step.
 ## Open questions
 <a id="open-questions"></a>
 
-- **Reed has not answered on the add note**: only the button for now, or a queue
-  screen; where the button goes; and whether OnlyBoosts Radio needs the queue
+- **When relay.onlyboosts.social takes kinds `32334` and `8334`**: Reed's step.
+- **Where the button goes on OnlyBoosts**, and whether its radio gets a queue of its
+  own: Reed has not decided
   ([#523](https://github.com/ChadFarrow/boostmebitch/issues/523)).
-- **`move`**: what a queue screen needs it to say.
+- **`move`**: what a queue screen needs it to say, beyond "next".
 - **`remove`**: Chad decides, if a queue screen asks for it.
-- **Whether the three named relays store both kinds.** A read cannot show it.
+- **Whether the named relays store both kinds.** A read cannot show it.
 - **When playlists write the same item tag.** Since 2026-12-21
   ([PR 65](https://github.com/ChadFarrow/PC20-Nostr/pull/65)) every reader of a
   playlist reads a song in both orders, and the item-first one is this queue's

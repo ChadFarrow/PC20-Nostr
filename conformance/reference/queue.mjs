@@ -139,18 +139,40 @@ export function mayPublish({ read, latest }) {
   return read ? !newer(latest, read) : false;
 }
 
+/**
+ * Step 1, from what each relay said. A relay that does not take the kind is not
+ * in the set: its "nothing" is no answer, and it is never behind. An event that
+ * it returns is still an event.
+ */
+export function gather({ answers, pubkey, d }) {
+  const mine = (a) => newest(a.events, { pubkey, d });
+  const event = newest(answers.flatMap((a) => a.events), { pubkey, d });
+  const set = answers.filter((a) => !a.refuses);
+  return {
+    event,
+    trusted: event !== null || (set.length > 0 && set.every((a) => a.done)),
+    behind: event ? set.filter((a) => a.done && (!mine(a) || newer(event, mine(a)))).map((a) => a.relay) : [],
+  };
+}
+
 // --- notes -------------------------------------------------------------------
 
-/** What an add note asks for, or null when this version does nothing with it. */
-function readNote(plaintext) {
+const addressOf = ({ pubkey, d }) => `${LIST_KIND}:${pubkey}:${d}`;
+
+/** What an add note asks of this queue, or null when this version does nothing with it. */
+function readNote(plaintext, address) {
   const tags = plaintext === null ? null : decode(plaintext);
   if (!tags || !tags.length) return null;
   const [name, word] = tags[0];
   if (name !== 'action' || word !== 'add') return null;
+  const to = tags.filter((t) => t[0] === 'a');
+  if (to.length !== 1 || to[0][1] !== address) return null;
   const items = tags.filter((t) => t[0] === 'i');
   const pair = items.length === 1 ? pairOf(items[0]) : null;
   if (!pair) return null;
-  return { item: pair, via: appName(tags.find((t) => t[0] === 'client')?.[1]) };
+  // Any other position, or none, is the end: a word never loses the episode.
+  const next = tags.find((t) => t[0] === 'position')?.[1] === 'next';
+  return { item: pair, op: next ? 'next' : 'add', via: appName(tags.find((t) => t[0] === 'client')?.[1]) };
 }
 
 function expired(event, now) {
@@ -159,8 +181,8 @@ function expired(event, now) {
   return /^[0-9]+$/.test(e ?? '') && Number(e) <= now;
 }
 
-/** The notes this list may take: ours, in date, not taken yet, and readable. Oldest first. */
-function candidates({ notes, list, pubkey, now }) {
+/** The notes this list may take: ours, for this queue, in date, not taken yet, and readable. Oldest first. */
+function candidates({ notes, list, pubkey, d, now }) {
   const takenIds = new Set(list.taken.map((t) => t.id));
   const seen = new Set();
   const out = [];
@@ -169,7 +191,7 @@ function candidates({ notes, list, pubkey, now }) {
     seen.add(event.id);
     if (takenIds.has(event.id.slice(0, 16))) continue;
     if (event.created_at > now + AHEAD || expired(event, now)) continue;
-    const add = readNote(plaintext);
+    const add = readNote(plaintext, addressOf({ pubkey, d }));
     if (!add) continue;
     // Where it stands among the listener's own changes: at the press, but never
     // after the moment this device could first show it.
@@ -181,8 +203,11 @@ function candidates({ notes, list, pubkey, now }) {
 
 // --- the replay --------------------------------------------------------------
 
-/** One change on one list. Returns true when the list changed, null when it had no room. */
-function apply(entries, change) {
+/**
+ * One change on one list. Returns true when the list changed, null when it had
+ * no room. `next` is a note's: `playing` is the key of the item that plays here.
+ */
+function apply(entries, change, playing) {
   if (!known(change.item)) return null;
   const key = keyOf(change.item);
   const from = entries.findIndex((e) => e.key === key);
@@ -191,6 +216,18 @@ function apply(entries, change) {
     if (entries.length >= MAX_ENTRIES) return null;
     entries.push({ tag: entryTag(change.item, change.via), key });
     return true;
+  }
+  if (change.op === 'next') {
+    // Under the first entry when that one is playing, else at the top. An entry
+    // that is there moves, whole; the one that plays stays where it is.
+    const head = entries.findIndex((e) => e.key);
+    const under = head !== -1 && entries[head].key === playing;
+    if (under && from === head) return false;
+    if (from === -1 && entries.length >= MAX_ENTRIES) return null;
+    const entry = from === -1 ? { tag: entryTag(change.item, change.via), key } : entries.splice(from, 1)[0];
+    const to = under ? head + 1 : 0;
+    entries.splice(to, 0, entry);
+    return to !== from;
   }
   if (from === -1) return false;
   if (change.op === 'remove') {
@@ -211,7 +248,7 @@ function apply(entries, change) {
  * The log and the notes, applied to what was read. The log keeps its own order;
  * each note goes in before the first change made at or after the note's time.
  */
-function replay(list, log, notes) {
+function replay(list, log, notes, playing) {
   const entries = [...list.entries];
   const taken = [...list.taken];
   const did = new Map();
@@ -219,11 +256,11 @@ function replay(list, log, notes) {
   for (let i = 0; i <= log.length; i++) {
     for (const n of notes) {
       if (slot(n) !== i) continue;
-      did.set(n, apply(entries, { op: 'add', item: n.item, via: n.via }));
+      did.set(n, apply(entries, n, playing));
       const id = n.id.slice(0, 16);
       taken.push({ tag: ['taken', id, String(n.created_at)], id, at: n.created_at });
     }
-    if (i < log.length) did.set(log[i], apply(entries, log[i]));
+    if (i < log.length) did.set(log[i], apply(entries, log[i], playing));
   }
   return { entries, taken, did };
 }
@@ -232,12 +269,12 @@ const inDate = (now) => (t) => now - t.at < TAKEN_LIFE;
 const toTags = (list, now) => [...list.entries.map((e) => e.tag), ...list.taken.filter(inDate(now)).map((t) => t.tag)];
 
 /** Splits the notes into those this list takes now and those that wait for room. */
-function admit(list, log, notes, now) {
+function admit(list, log, notes, playing, now) {
   const takes = [];
   const waiting = [];
-  let base = replay(list, log, takes);
+  let base = replay(list, log, takes, playing);
   for (const n of notes) {
-    const next = replay(list, log, [...takes, n]);
+    const next = replay(list, log, [...takes, n], playing);
     const grows = next.entries.length > base.entries.length;
     const room = !(grows && itemCount(base) >= FULL)
       && [...takes, n].every((t) => next.did.get(t) !== null)
@@ -274,7 +311,7 @@ function outerTags(d, event, closed) {
 }
 
 /** Steps 1 to 7 of one cycle in the queue app: decided, not signed and not sent. */
-export function plan({ now, pubkey, d, read, mark = null, staleSince = null, log = [], notes = [], turn = null }) {
+export function plan({ now, pubkey, d, read, mark = null, staleSince = null, log = [], notes = [], playing = null, turn = null }) {
   const stop = (status, resend = null) => ({ status, publish: null, resend, log, queue: null, full: false, waiting: [] });
 
   // 1. A read you do not trust.
@@ -301,9 +338,10 @@ export function plan({ now, pubkey, d, read, mark = null, staleSince = null, log
   const pending = turn === 'off' ? [] : log.filter((c) => !isFinal(c, read, now));
 
   // 5. Replay the log and the notes.
+  const nowPlaying = known(playing) ? keyOf(playing) : null;
   const { result, takes, waiting } = turn === 'off'
     ? { result: { entries: [], taken: list.taken, did: new Map() }, takes: [], waiting: [] }
-    : admit(list, pending, candidates({ notes, list, pubkey, now }), now);
+    : admit(list, pending, candidates({ notes, list, pubkey, d, now }), nowPlaying, now);
   const kept = pending.filter((c) => c.sent?.length || result.did.get(c) !== false);
 
   const seen = new Set();
@@ -311,7 +349,8 @@ export function plan({ now, pubkey, d, read, mark = null, staleSince = null, log
   for (const e of result.entries) {
     if (!e.key || seen.has(e.key)) continue;
     seen.add(e.key);
-    queue.push({ ...pairOf(e.tag), via: appName(e.tag[4]) });
+    // What plays here shows first, wherever another device has put it.
+    queue[e.key === nowPlaying ? 'unshift' : 'push']({ ...pairOf(e.tag), via: appName(e.tag[4]) });
   }
   const done = (status, publish = null) => ({
     status, publish, resend: publish ? null : heal, log: kept, queue, full: queue.length >= FULL, waiting,
@@ -337,6 +376,16 @@ export function plan({ now, pubkey, d, read, mark = null, staleSince = null, log
 }
 
 /**
+ * The change for a press of play, or for going on to an entry: it moves to the
+ * top. Also when it is there already, so that a "next" note pressed before it
+ * lands behind it. Null for an item that is not on the queue: that adds nothing.
+ */
+export function start({ id, item, queue, at }) {
+  if (!known(item) || !queue.some((q) => keyOf(q) === keyOf(item))) return null;
+  return { id, op: 'move', item, after: [], at };
+}
+
+/**
  * Step 9: what the device keeps after a publish. `okAt` is when a relay you
  * read answered OK true, or null when none did. Only the changes that were in
  * the event count as sent in it, not one the listener made while the signer worked.
@@ -352,15 +401,18 @@ export function settle({ log, mark, event, changes, okAt }) {
 
 // --- the add app -------------------------------------------------------------
 
-/** The note one press writes: a template to encrypt, sign and send. Null when a guid is not known. */
-export function addNote({ item, app, now }) {
-  if (!known(item)) return null;
+/**
+ * The note one press writes, to one queue: a template to encrypt, sign and send.
+ * Null when a guid is not known or the queue has no name.
+ */
+export function addNote({ item, app, queue, position = 'end', now }) {
+  if (!known(item) || !isName(queue.d)) return null;
   const name = appName(app);
   return {
     kind: NOTE_KIND,
     created_at: now,
     tags: [['alt', NOTE_ALT], ['expiration', String(now + NOTE_LIFE)]],
-    plaintext: encode([['action', 'add'], entryTag(item), ...(name ? [['client', name]] : [])]),
+    plaintext: encode([['action', 'add'], ['a', addressOf(queue)], entryTag(item), ['position', position], ...(name ? [['client', name]] : [])]),
   };
 }
 

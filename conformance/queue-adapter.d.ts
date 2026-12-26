@@ -2,7 +2,8 @@
  * The contract `queue.test.mjs` drives, for the Up Next queue (pc20-queue.md).
  * Two roles, and an app usually has one of them:
  *
- *   'queue'  an app that writes its own list, kind 32334: newest, plan, mayPublish, settle
+ *   'queue'  an app that writes its own list, kind 32334: newest, gather, plan,
+ *            start, mayPublish, settle
  *   'add'    an app that only sends add notes, kind 8334: newest, openQueues, addNote, offer
  *
  * Export `roles = ['add']` (or `['queue']`) to run only that role's vectors.
@@ -66,6 +67,16 @@ export interface Read {
   behind?: boolean;
 }
 
+/** What one relay said to the read. Leave out a relay that you could not reach. */
+export interface Answer {
+  relay: string;
+  events: NostrEvent[];
+  /** It said that this was all (EOSE). False: silent, or closed for a reason that passes. */
+  done: boolean;
+  /** Its last word on this kind was no. See "A relay that refuses" in the spec. */
+  refuses: boolean;
+}
+
 export interface Note {
   event: NostrEvent;
   /** Null when it did not decrypt, or when you did not open it because the list names it already. */
@@ -90,6 +101,8 @@ export interface PlanInput {
   log: Change[];
   /** In any order, repeats included. */
   notes: Note[];
+  /** The item in this device's player, playing or paused, on the queue or not. Null for none. */
+  playing: Item | null;
   /** The listener just pressed the switch; null in every other cycle. */
   turn: 'on' | 'off' | null;
 }
@@ -110,7 +123,7 @@ export interface Plan {
   resend: NostrEvent | null;
   /** The log after steps 4 and 5. Unchanged when the cycle stopped before them. */
   log: Change[];
-  /** What to show, in play order; null when the cycle stopped and the screen stays as it is. */
+  /** What to show, the item that plays here first; null when the cycle stopped and the screen stays as it is. */
   queue: null | Array<Item & { via: string | null }>;
   /** Refuse an add by the listener. */
   full: boolean;
@@ -127,6 +140,19 @@ export function openQueues(events: NostrEvent[], pubkey: string): Array<{ d: str
 /** Steps 1 to 7 of the cycle. Most vectors. */
 export function plan(input: PlanInput): Plan;
 
+/**
+ * Step 1: the newest event of the queue, whether the read is trusted, and the
+ * relays to send that event to again. Vector 63.
+ */
+export function gather(input: { answers: Answer[] } & Queue): { event: NostrEvent | null; trusted: boolean; behind: string[] };
+
+/**
+ * The change to log when an entry starts to play, by a press or because the one
+ * before it ended. `queue` is what the screen shows. Null when the item is not on
+ * it. Vector 61.
+ */
+export function start(input: { id: string; item: Item; queue: Item[]; at: number }): Change | null;
+
 /** Step 8, after the signer. `latest` is the newest event of this queue seen since `read`. Vector 24. */
 export function mayPublish(input: { read: NostrEvent | null; latest: NostrEvent | null }): boolean;
 
@@ -140,7 +166,7 @@ export function settle(input: {
 }): { log: Change[]; mark: NostrEvent | null };
 
 /** The event one press writes, before encryption; null when a guid is not known. Vector 46. */
-export function addNote(input: { item: Item; app: string; now: number }): null | {
+export function addNote(input: { item: Item; app: string; queue: Queue; position: 'end' | 'next'; now: number }): null | {
   kind: 8334;
   created_at: number;
   tags: string[][];

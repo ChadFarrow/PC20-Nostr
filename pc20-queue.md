@@ -1,7 +1,7 @@
 # Cross-app Up Next Queue on Nostr
 
-`draft` — written 2026-12-05 for review by Chad and Reed; the add note, and one
-queue per app, are from 2026-12-25. **No app writes this yet.** Both kinds are
+`draft` — written 2026-12-05 for review by Chad and Reed. The add note, one queue
+per app and "next" are from 2026-12-25. **No app writes this yet.** Both kinds are
 self-assigned.
 ([open questions](notes/pc20-queue-rationale.md#open-questions))
 
@@ -11,7 +11,7 @@ play it from that queue in another app. Two private events do it:
 | | kind | what it is |
 |---|---|---|
 | **the list** | `32334` | the whole queue of one app, in play order; replaced at each change |
-| **the add note** | `8334` | "add this episode"; one per press, good for 30 days |
+| **the add note** | `8334` | "add this episode to that queue"; one per press, good for 30 days |
 
 It was asked for as: add on onlyboosts.social, play in Boost Me Bitch.
 
@@ -47,7 +47,7 @@ that safe, and it is not optional.
 This document is rules. The reasons, the measurements and the history are in
 [the rationale](notes/pc20-queue-rationale.md), and every rule links its own
 with a `(why)`. Every **MUST** is a claim about bytes another app can check;
-the few **SHOULD**s are about what the user sees. The 54 test vectors are in
+the few **SHOULD**s are about what the user sees. The 63 test vectors are in
 [conformance/queue.md](conformance/queue.md) and
 [run against your code](#test-vectors).
 
@@ -156,8 +156,8 @@ An **item entry** is one episode or one song:
 - **No feed guid, no entry.** Never publish an item whose feed guid you do not
   know, and never make one up from a URL. Keep such an item on the device, and
   SHOULD say it is on this device only.
-- **The order of the array is the queue order.** The first entry plays next,
-  or is playing now.
+- **The order of the array is the queue order.** The first entry is the one that
+  [plays](#playing), or that plays next.
 - **A pair that is on the list twice** counts once, at its first place, and once
   toward the 50. (Vector 34)
 - **Anything else is an unreadable entry**: an `i` tag with fewer than four
@@ -188,10 +188,19 @@ episode the listener played or deleted does not come back:
 
 ## Playing
 
-- **Play from the top.** A listener may start any entry.
+- **The item that plays is the first entry.** A listener may start any entry. The
+  one that starts moves to the top, and the rest keeps its order. In the log that is
+  a [`move`](#changes) under nothing. Write it at each press of play, a resume too,
+  and when one entry ends and the next one starts; write it also when the entry is
+  the first already. (Vector 61) ([why](notes/pc20-queue-rationale.md#head))
+- **An item that is not on the queue adds nothing and moves nothing** when it
+  plays. (Vector 61)
+- **Another device may put an entry above the one that plays here.** Keep playing,
+  show the one that plays first, and publish nothing for that. Else two devices
+  that both play take turns for ever. (Vector 62)
+  ([why](notes/pc20-queue-rationale.md#two-players))
 - **An entry stays on the list while it plays.** Remove it when it ends or the
   listener moves past it — that pair only, never "everything above it".
-  ([why](notes/pc20-queue-rationale.md#head))
 - **An entry that does not resolve stays.** A Podcast Index miss or a dead
   feed is not a reason to remove an entry. SHOULD show it as "could not load".
 - **A queue is full at 50 item entries.** Refuse an add by the listener at
@@ -223,7 +232,9 @@ The plaintext of `content` is a stringified tag array, as in the list:
 ```json
 [
   ["action","add"],
+  ["a","32334:<your own pubkey>:boostmebitch"],
   ["i","podcast:item:guid:cc59b81e-28a0-4e55-a457-54285c06830a","","podcast:guid:bfd4d7c4-eec0-5f6b-90b0-c1eae84b2392"],
+  ["position","next"],
   ["client","OnlyBoosts"]
 ]
 ```
@@ -233,10 +244,16 @@ The plaintext of `content` is a stringified tag array, as in the list:
 - **The listener's own key signs it**, and it is encrypted to that same key.
 - **`expiration` is `created_at` + 2,592,000** (30 days,
   [NIP-40](https://github.com/nostr-protocol/nips/blob/master/40.md)).
-- **`alt` and `expiration` are the only tags.** The word, the episode and your
-  app's name go inside; a tag outside is public and cannot be taken back.
+- **`alt` and `expiration` are the only tags.** The word, the queue, the episode,
+  the place and your app's name go inside; a tag outside is public and cannot be
+  taken back. ([why](notes/pc20-queue-rationale.md#note-queue))
 - **The first tag inside is `["action", "<word>"]`.** Version 1 has one word,
-  `add`.
+  `add`. The other tags may stand in any order.
+- **Exactly one `a` tag: the address of the [queue](#which-queue)** it is for.
+  (Vectors 46, 55)
+- **`["position", "<word>"]` says where the episode goes**: `end`, at the bottom, or
+  `next`, right after what plays. A note with no such tag means `end`.
+  ([why](notes/pc20-queue-rationale.md#position))
 - **Exactly one `i` tag, an [item entry](#entries)**: position 2 `""`, the feed
   guid in lower case, nothing after position 3.
 - **`client` is your app's name**, 1 to 40 characters, with no white space around
@@ -253,9 +270,14 @@ The plaintext of `content` is a stringified tag array, as in the list:
   54)
 - **Several queues: the listener chooses.** You MAY remember the choice. With one
   queue there is nothing to ask.
-- **You MAY open the list, to show more**: the pair is on it, "in your queue";
-  it is full, refuse the add. When you did not open it, or it did not open,
-  send the note: the queue app sorts it out. (Vector 47)
+- **SHOULD show the queue too, read-only at least.** A listener who adds to a queue
+  will ask what is on it. Show the entries in the order of the list, and a note that
+  you sent and that the list has no [`taken` tag](#taken-tags) for as "added, waits
+  for" the queue app. ([why](notes/pc20-queue-rationale.md#show-it))
+- **When you opened the list, the button can say more**: the pair is on it, "in
+  your queue"; it is full, refuse the add. A `next` for an episode that is on it is
+  fine: it moves. When you did not open it, or it did not open, send the note: the
+  queue app sorts it out. (Vector 47)
 - **One press, one signed event.** When no relay took it, send the same signed
   bytes again. Never sign a second note for the same press: it has another id,
   so an episode the listener finished in between comes back.
@@ -284,25 +306,39 @@ Skip a note, in this order, when:
 5. it does not decrypt, or what is inside is not an array of string arrays
    (Vector 36);
 6. its first tag inside does not start with `"action","add"` (Vector 35);
-7. it has no `i` tag, more than one, or one that is not an item entry (Vector
+7. it has no `a` tag, more than one, or one that is not the address of this queue,
+   compared as text (Vector 55);
+8. it has no `i` tag, more than one, or one that is not an item entry (Vector
    36).
 
 **A skipped note changes nothing**: no entry, no `taken` tag, no publish, and no
 stop to the cycle. For 5 and 6 that is on purpose: a later version of your app
-may know the word. Keep on the device what each note said, so a signer is asked
-once per note and not once per load.
+may know the word. A note for another queue is that app's to take. Keep on the
+device what each note said, so a signer is asked once per note and not once per
+load.
 
-What is left is an `add`. Take the oldest first, by `created_at`, then by the
-lower id:
+What is left is an `add` to this queue. Take the oldest first, by `created_at`, then
+by the lower id:
 
-- **Put the entry at the bottom, and a `taken` tag after the entries**, in the
-  same event. (Vector 30)
+- **Put the entry in its place, and a `taken` tag after the entries**, in the same
+  event. (Vectors 30, 56, 60)
+
+  | `position` | the place |
+  |---|---|
+  | `end`, no such tag, or any word that you do not know | the bottom |
+  | `next` | right behind the first entry, when that is the item in this device's player, playing or paused; else the top |
+
+  An unreadable entry is not "the first entry". Of two `position` tags, the first
+  counts.
+- **Two `next` notes:** the same rule for each, the oldest first. So the later press
+  plays first, whether the two come in one cycle or in two. (Vector 57)
 - **Build the entry new, from the pair and the `client` name alone**: position 2
   `""`, the feed guid in lower case. Copy no hint and no other value. Take the
   white space around the name away. A name that is missing, or longer than 40
   characters, gives an entry with no position 4. (Vector 44)
-- **The pair is on the list already:** write the `taken` tag only. The entry
-  keeps its place and its bytes. (Vector 33)
+- **The pair is on the list already:** never a second entry, and always the `taken`
+  tag. With `end` the entry keeps its place. With `next` it moves to that place, but
+  the item that plays stays where it is. The entry keeps its bytes. (Vectors 33, 59)
 - **The pair was there, and was played or deleted:** a new note adds it again.
   It is a new press. (Vector 32)
 - **Ignore a tag inside that `add` does not name**, and take the note.
@@ -322,13 +358,16 @@ A note waits when taking it would
 
 It gets no entry and no `taken` tag, and the rest of the cycle goes on. Try it
 again in each cycle, the oldest first; a change that makes room lets it in
-with the same publish. SHOULD say how many wait. A note whose pair is on the list
-adds no entry, so a full list does not stop it. (Vectors 34, 43)
+with the same publish. Its place is worked out when it goes in. SHOULD say how many
+wait. A note whose pair is on the list adds no entry, so a full list does not stop
+it. **`next` pushes nothing off a full queue**: it waits like the rest. (Vectors 34,
+43, 58)
 
 ### Later words
 
-`add` is complete: it never gets a new meaning. What a note can ask for grows by a
-new word, with its own tags beside it. **The list does not change for that**: a
+`add` is complete: it never gets a new meaning. A later `position` word may come,
+and an app that does not know it puts the episode at the end. Everything else that a
+note can ask for grows by a new action word, with its own tags beside it. **The list does not change for that**: a
 `taken` tag says that a note was dealt with, whatever its word.
 
 - **`move`** is meant to come with a queue screen in an add app: the `i` tag of
@@ -399,6 +438,7 @@ in every event it went out in.
    older event, or none, it is **behind**: send it the newest event again, its
    own signed bytes, unless this cycle publishes a new one or that event is more
    than 10 minutes ahead of your clock. (Vectors 13, 22, 51)
+   A relay that [refuses the kind](#a-relay-that-refuses) is not in this read.
    ([why](notes/pc20-queue-rationale.md#behind))
 2. **A read older than the mark is stale. Stop the cycle.** So is a read that
    found no event when you have a mark. Do nothing more
@@ -500,16 +540,39 @@ Rule 4 of the favorites spec applies, to `content` and to the tags:
 
 - **Both events go to, and are read from, one shared set:** the user's
   [NIP-65](https://github.com/nostr-protocol/nips/blob/master/65.md) write
-  relays, plus `wss://nos.lol`, `wss://relay.primal.net` and
-  `wss://relay.ditto.pub`. You MAY add your own; read every relay you publish
-  to. Two apps that read different relays do not see each other's events.
-  ([why](notes/pc20-queue-rationale.md#relays))
+  relays, plus `wss://nos.lol`, `wss://relay.primal.net`,
+  `wss://relay.ditto.pub` and `wss://relay.onlyboosts.social`. You MAY add your own;
+  read every relay you publish to. Two apps that read different relays do not see
+  each other's events. ([why](notes/pc20-queue-rationale.md#relays))
+- **This set is for kinds `32334` and `8334` only.** It is no reason to send anything
+  else to one of these relays.
 - **A queue app SHOULD hold a subscription** to both kinds of the user while it
   is in view, and read again when it comes back into view. A new event runs
   [the cycle](#the-cycle).
 - **A signer that needs a person for each decrypt** (a NIP-55 signer) SHOULD
   open the queue and the notes only on a user action, never on a cold start.
   ([why](notes/pc20-queue-rationale.md#signers))
+
+### A relay that refuses
+
+Not every relay takes these kinds. One that does not is as if it were not in the
+set. ([why](notes/pc20-queue-rationale.md#refuses))
+
+- **A relay refuses a kind when it answers an event of it with `OK` `false`, or a
+  read of it with `CLOSED`.** That is no refusal when the message starts with
+  `duplicate:` or `replaced:` (it has this event, or a newer one), or with
+  `auth-required:` and you can sign in. With `rate-limited:` or `error:`, try once
+  more at the next read; a second one in a row is a refusal.
+- **It refuses until it answers `OK` `true` to an event of that kind.** Keep this on
+  the device, per relay and kind. **`wss://relay.onlyboosts.social` starts as one
+  that refuses**: its owner must allow both kinds first.
+- **Its "nothing" is no answer.** It counts for nothing in a trusted read, and nobody
+  waits for it. An event that it does return is an event like any other.
+- **It is never behind.** Send it no old event again, and let no change wait for it.
+- **Offer it each new event, once.** That is how it comes back into the set.
+- **The listener sees no error**, while one other relay takes the event.
+
+(Vector 63)
 
 ## What it does not do
 
@@ -537,6 +600,9 @@ Alternatives considered are in
   pressed, no relay got it, they found the same episode and played it, and then
   the note arrived.
 - **Two reorders at once: the later one wins** for the entries both moved.
+- **What plays is known only on the device that plays it.** A `next` that another
+  device takes goes to the top, above the item that plays. The device that plays
+  still [shows it right](#playing): what plays, then the new one.
 - **Two writers within about a second can still lose one change.** So can a
   device that reaches only relays that never got the newest event, when its mark
   is as old as they are, or when it has none.
@@ -550,15 +616,15 @@ Alternatives considered are in
 
 ## Test vectors
 
-54 behaviors, stated in [conformance/queue.md](conformance/queue.md) and
+63 behaviors, stated in [conformance/queue.md](conformance/queue.md) and
 executable, with no dependency and no build step:
 
 ```bash
 PC20_QUEUE_ADAPTER=./my-adapter.mjs node --test conformance/queue.test.mjs
 ```
 
-1 to 29 and 48 to 53 are the list, 30 to 45 the add note in a queue app, 46, 47 and
-54 the add app. An add app runs only its own five (13, 46, 47, 53 and 54).
+1 to 29, 48 to 53 and 61 to 63 are the list, 30 to 45 and 55 to 60 the add note in a
+queue app, 46, 47 and 54 the add app. An add app runs only its own five (13, 46, 47, 53 and 54).
 
 ---
 

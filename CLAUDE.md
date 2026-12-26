@@ -141,20 +141,25 @@ A **reference repo with seven parts**, none of which is an application.
    **add note**, kind `8334`, is a regular event that asks for one add. Reed
    asked for it (boostmebitch#523): add on onlyboosts.social, play in Boost Me
    Bitch. A **draft for Chad and Reed**, written 2026-12-05, the note added
-   2026-12-25: no app writes either yet, and Reed has not answered on the note.
-   Chad settled five things; do not reopen them without him: private (NIP-44 to
+   2026-12-25: no app writes either on a live site yet. Reed agreed with the note the
+   same day and builds his side later.
+   Chad settled these things; do not reopen them without him: private (NIP-44 to
    self), the item-first tag `["i","podcast:item:guid:X","","podcast:guid:F"]`,
    **one queue per app at `32334`** (2026-12-25, Reed's proposal; it replaced
    `10334`, which held one per listener), **an add app never writes the list, and only
-   the queue app deletes** (2026-12-25). So `remove` is not a word a note may
+   the queue app deletes** (2026-12-25), a note says `end` or `next`, the playing item
+   is the first entry, and `wss://relay.onlyboosts.social` is in the set for these two
+   kinds only (all 2026-12-25). So `remove` is not a word a note may
    use; `move` may come, with a queue screen. The list reuses the favorites
    spec's rule 1 (trusted read) and rule 4 (carry) by reference and replaces its
    baseline with a per-device log of changes plus a `previous` tag; read
    `notes/pc20-queue-rationale.md#previous` and `#taken` before touching either.
-   Its 54 vectors are in `conformance/queue.md`, run by
+   Its 63 vectors are in `conformance/queue.md`, run by
    `node --test conformance/queue.test.mjs` against
    `conformance/reference/queue.mjs` (adapter: `PC20_QUEUE_ADAPTER`; an add app
-   exports `roles = ['add']`). Test events go only to a local or sandbox test
+   exports `roles = ['add']`). A new vector gets its break in
+   `conformance/queue.mutations.data.mjs`; `node conformance/queue.mutations.mjs`
+   prints the table of `queue.md`. Test events go only to a local or sandbox test
    relay with throwaway keys, never to public relays.
 
 Two pages sit outside those seven. `nip73-podcast-ids.md` is the how-to for a new

@@ -18,7 +18,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const source = await readFile(path.join(here, 'reference/queue.mjs'), 'utf8');
 const only = process.argv[2];
 const rows = MUTATIONS.filter(([name]) => !only || name.toLowerCase().includes(only.toLowerCase()));
-const dir = await mkdtemp(path.join(tmpdir(), 'queue-mutations-'));
 let bad = 0;
 
 function broken(name, edits) {
@@ -29,6 +28,14 @@ function broken(name, edits) {
   }
   return s;
 }
+
+// Every text is checked before the first run.
+const copies = [];
+for (const [name, ...edits] of rows) {
+  try { copies.push(broken(name, edits)); } catch (e) { bad++; console.error(e.message); }
+}
+if (bad) process.exit(1);
+const dir = await mkdtemp(path.join(tmpdir(), 'queue-mutations-'));
 
 /** The numbers of the vectors that fail against one adapter. Throws when the suite did not run. */
 function failing(adapter) {
@@ -50,9 +57,8 @@ try {
   const worker = async () => {
     while (next < rows.length) {
       const i = next++;
-      const [name, ...edits] = rows[i];
       const file = path.join(dir, `${i}.mjs`);
-      await writeFile(file, broken(name, edits));
+      await writeFile(file, copies[i]);
       caught[i] = (await failing(file)).failed.sort((a, b) => a - b);
     }
   };
