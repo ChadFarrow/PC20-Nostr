@@ -15,7 +15,7 @@ import path from 'node:path';
 const ADAPTER = process.env.PC20_QUEUE_ADAPTER
   ? await import(pathToFileURL(path.resolve(process.env.PC20_QUEUE_ADAPTER)).href)
   : await import('./reference/queue.mjs');
-const { newest, plan, mayPublish, settle, addNote, offer } = ADAPTER;
+const { newest, openQueues, plan, mayPublish, settle, addNote, offer } = ADAPTER;
 
 const ROLES = ADAPTER.roles ?? ['queue', 'add'];
 const forRole = (role) => (name, fn) => run(name, { skip: ROLES.includes(role) ? false : `the adapter is not a ${role} app` }, fn);
@@ -26,6 +26,10 @@ const addTest = forRole('add');
 
 const ME = 'a1'.repeat(32);
 const OTHER = 'b2'.repeat(32);
+/** The app under test, and another app with a queue of its own. */
+const D = ADAPTER.d ?? 'boostmebitch';
+const RADIO = 'some-other-radio';
+const MINE = { pubkey: ME, d: D };
 const NOW = 1_800_000_000;
 const DAY = 86_400;
 const ID = (label) => createHash('sha256').update(label).digest('hex');
@@ -40,11 +44,11 @@ const many = (n, from = 0) => Array.from({ length: n }, (_, i) => it(`n${i + fro
 const text = (tags) => (tags.length ? JSON.stringify(tags) : '');
 
 /** An event of the list, beside the plaintext it holds. */
-function list(label, tags, { created_at = NOW - 3600, previous = [], outer = [], id = ID(label) } = {}) {
+function list(label, tags, { created_at = NOW - 3600, previous = [], outer = [], id = ID(label), d = D } = {}) {
   return {
     event: {
-      id, kind: 10334, pubkey: ME, created_at, content: tags.length ? `sealed ${label}` : '',
-      tags: [['alt', 'PC 2.0 Up Next queue (private)'], ...(previous.length ? [['previous', ...previous]] : []), ...outer],
+      id, kind: 32334, pubkey: ME, created_at, content: tags.length ? `sealed ${label}` : '',
+      tags: [['d', d], ['alt', 'PC 2.0 Up Next queue (private)'], ...(previous.length ? [['previous', ...previous]] : []), ...outer],
     },
     plaintext: text(tags),
   };
@@ -67,13 +71,13 @@ function note(label, item, { word = 'add', app = 'OnlyBoosts', created_at = NOW 
 }
 const took = (nt) => ['taken', nt.event.id.slice(0, 16), String(nt.event.created_at)];
 
-const cycle = (o) => plan({ now: NOW, pubkey: ME, mark: null, staleSince: null, log: [], notes: [], turn: null, ...o });
+const cycle = (o) => plan({ now: NOW, ...MINE, mark: null, staleSince: null, log: [], notes: [], turn: null, ...o });
 const inside = (r) => { assert.ok(r.publish, `expected a publish, got ${r.status}`); return r.publish.plaintext === '' ? [] : JSON.parse(r.publish.plaintext); };
 const nothing = (r, status) => { assert.equal(r.publish, null); assert.equal(r.status, status); };
 const outer = (r, name) => r.publish.tags.filter((t) => t[0] === name);
 /** The event a plan becomes once it is signed. */
 const signed = (label, r) => ({
-  event: { id: ID(label), kind: 10334, pubkey: ME, created_at: r.publish.created_at, tags: r.publish.tags, content: r.publish.plaintext && `sealed ${label}` },
+  event: { id: ID(label), kind: 32334, pubkey: ME, created_at: r.publish.created_at, tags: r.publish.tags, content: r.publish.plaintext && `sealed ${label}` },
   plaintext: r.publish.plaintext,
 });
 
@@ -83,8 +87,8 @@ test('1. An add goes at the end, and the event names the one it was built on', (
   const E0 = list('E0', [e(A), e(B)], { previous: ['11111111', '22222222'] });
   const r = cycle({ read: E0, log: [add(C)] });
   assert.deepEqual(inside(r), [e(A), e(B), e(C)]);
-  assert.equal(r.publish.kind, 10334);
-  assert.deepEqual(r.publish.tags, [['alt', 'PC 2.0 Up Next queue (private)'], ['previous', p8(E0.event), '11111111', '22222222']]);
+  assert.equal(r.publish.kind, 32334);
+  assert.deepEqual(r.publish.tags, [['d', D], ['alt', 'PC 2.0 Up Next queue (private)'], ['previous', p8(E0.event), '11111111', '22222222']]);
   // Ten names at most, the newest first.
   const ten = Array.from({ length: 10 }, (_, i) => `${i}`.repeat(8));
   const full = cycle({ read: list('E1', [e(A)], { previous: ten }), log: [add(C)] });
@@ -195,8 +199,8 @@ run('13. The newest event is the queue; on a tie, the lower id', () => {
   const lo = list('lo', [e(A)], { created_at: 100, id: '1'.repeat(64) }).event;
   const hi = list('hi', [e(B)], { created_at: 100, id: '2'.repeat(64) }).event;
   const old = list('old', [e(C)], { created_at: 99, id: '0'.repeat(64) }).event;
-  for (const order of [[lo, hi, old], [old, hi, lo], [hi, lo, old]]) assert.equal(newest(order).id, lo.id);
-  assert.equal(newest([]), null);
+  for (const order of [[lo, hi, old], [old, hi, lo], [hi, lo, old]]) assert.equal(newest(order, MINE).id, lo.id);
+  assert.equal(newest([], MINE), null);
 });
 
 test('14. A queue that does not open is never written over', () => {
@@ -215,7 +219,8 @@ test('15. A public tag another writer put there is carried, not played', () => {
   const foreign = [e(X), ['z', 'later', 'thing']];
   const r = cycle({ read: list('E0', [e(A)], { outer: foreign }), log: [add(X)] });
   assert.deepEqual(inside(r), [e(A), e(X)], 'the public tag is no entry');
-  assert.deepEqual(r.publish.tags.slice(2), foreign);
+  assert.deepEqual(r.publish.tags.slice(3), foreign);
+  assert.deepEqual(outer(r, 'd'), [['d', D]]);
   assert.equal(outer(r, 'alt').length, 1);
   assert.equal(outer(r, 'previous').length, 1);
 });
@@ -487,7 +492,7 @@ test('40. Two devices take one note at the same moment: one entry', () => {
   const N = note('N', X);
   const ours = signed('ours', cycle({ read: E0, notes: [N] }));
   const theirs = signed('theirs', cycle({ read: E0, notes: [N] }));
-  const won = newest([ours.event, theirs.event]).id === ours.event.id ? ours : theirs;
+  const won = newest([ours.event, theirs.event], MINE).id === ours.event.id ? ours : theirs;
   const lost = won === ours ? theirs : ours;
   // The loser reads the winner. Its own event is no newer, so nothing is stale.
   nothing(cycle({ now: NOW + 5, read: won, mark: won.event, notes: [N] }), 'idle');
@@ -561,7 +566,7 @@ test('45. Off closes the queue, and only the switch opens it again', () => {
   const E0 = list('E0', [e(A), e(X, 'OnlyBoosts'), took(N)], { outer: [e(B)] });
   const off = cycle({ read: E0, turn: 'off', log: [add(C)], notes: [N] });
   assert.deepEqual(inside(off), [took(N)], 'the entries go, the taken tags stay');
-  assert.deepEqual(off.publish.tags, [['alt', 'PC 2.0 Up Next queue (private)'], ['previous', p8(E0.event)], ['deleted', '1']]);
+  assert.deepEqual(off.publish.tags, [['d', D], ['alt', 'PC 2.0 Up Next queue (private)'], ['previous', p8(E0.event)], ['deleted', '1']]);
   const closed = signed('closed', off);
   // Another device: nothing goes out, and it does not even need to open it.
   const log = [add(C)];
@@ -680,4 +685,38 @@ test('52. Our own next event does not confirm the one before it', () => {
   const G1 = list('G1', [e(A), e(X)], { created_at: NOW - 1, previous: [p8(P.event), p8(E0.event)] });
   assert.deepEqual(inside(cycle({ read: G1, mark: G1.event, log })), [e(A), e(X), e(Y)]);
   assert.equal(cycle({ read: G1, mark: G1.event, log }).log.length, 1, 'X is final');
+});
+
+// --- one queue per app -------------------------------------------------------
+
+run('53. A queue is its kind, its author and its `d`', () => {
+  const ours = list('ours', [e(A)], { created_at: 100 }).event;
+  const radio = list('radio', [e(B)], { created_at: 200, d: RADIO }).event;
+  const old = list('older', [e(C)], { created_at: 50 }).event;
+  const strangers = [
+    { ...ours, id: ID('another kind'), kind: 32333, created_at: 300 },
+    { ...ours, id: ID('another key'), pubkey: OTHER, created_at: 300 },
+    { ...ours, id: ID('no d'), tags: ours.tags.slice(1), created_at: 300 },
+  ];
+  const all = [radio, old, ...strangers, ours];
+  assert.equal(newest(all, MINE).id, ours.id, 'a newer event of another queue is no news');
+  assert.equal(newest(all, { pubkey: ME, d: RADIO }).id, radio.id);
+  assert.equal(newest([radio, ...strangers], MINE), null, 'another app has a queue, this one has none');
+});
+
+addTest('54. The queues a listener has', () => {
+  const closed = { outer: [['deleted', '1']] };
+  const names = (events) => openQueues(events, ME).map((q) => q.d).sort();
+  const ours = list('ours', [e(A)], { created_at: 100 }).event;
+  const radio = list('radio', [], { created_at: 200, d: RADIO }).event;
+  assert.deepEqual(names([]), []);
+  assert.deepEqual(names([radio, ours]), [D, RADIO].sort());
+  assert.equal(openQueues([radio, list('older', [e(C)], { created_at: 50 }).event, ours], ME).find((q) => q.d === D).event.id, ours.id, 'the newest of each');
+  // A closed queue takes no notes, whatever an old copy of it says, and closes no other queue.
+  const shut = list('shut', [], { created_at: 300, ...closed }).event;
+  assert.deepEqual(names([ours, shut, radio]), [RADIO]);
+  // A name of any other form is no queue, and neither is an event of another key or kind.
+  const odd = ['', 'Loud', 'two words', 'a:b', 'n'.repeat(41)].map((d, k) => list(`odd ${k}`, [], { d }).event);
+  assert.deepEqual(names([...odd, { ...ours, tags: ours.tags.slice(1) }, { ...ours, pubkey: OTHER }, { ...ours, kind: 32333 }]), []);
+  assert.deepEqual(names([list('long', [], { d: 'n'.repeat(40) }).event]), ['n'.repeat(40)]);
 });

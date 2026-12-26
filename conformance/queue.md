@@ -1,7 +1,7 @@
-# The 52 queue vectors
+# The 54 queue vectors
 
 Behaviors a conforming app must pin for the Up Next queue: the list, kind
-`10334`, and the add note, kind `8334`. They are executable in
+`32334`, and the add note, kind `8334`. They are executable in
 [`queue.test.mjs`](queue.test.mjs):
 
 ```bash
@@ -21,13 +21,14 @@ PC20_QUEUE_ADAPTER=./scripts/queue-adapter.mjs \
 ```
 
 Your module exports the functions in [`queue-adapter.d.ts`](queue-adapter.d.ts),
-by role. **An app that only adds exports three and `roles = ['add']`**; it is not
-asked for a merge:
+by role. **An app that only adds exports four and `roles = ['add']`**; it is not
+asked for a merge. A queue app with another `d` than `boostmebitch` exports it as
+`d`:
 
 | role | functions | vectors |
 |---|---|---|
-| `add` | `newest`, `addNote`, `offer` | 13, 46, 47 |
-| `queue` | `newest`, `plan`, `mayPublish`, `settle` | all but 46, 47 |
+| `add` | `newest`, `openQueues`, `addNote`, `offer` | 13, 46, 47, 53, 54 |
+| `queue` | `newest`, `plan`, `mayPublish`, `settle` | all but 46, 47, 54 |
 
 All are pure. Your shim checks signatures, encrypts and decrypts: an event
 reaches `plan` beside its plaintext, and leaves it as a plaintext and tags to sign.
@@ -102,14 +103,14 @@ this device has read, or had accepted.
 | 42 | a note signed by another key; another kind | publish nothing |
 | 43 | 300 `taken` tags in date; 200 entries; a plaintext near 60,000 bytes; each with a note | the note waits, the listener's own change goes, and no `taken` tag is dropped early. `taken` tags past 31 days do not count |
 | 44 | a note whose `i` tag has a hint, capitals in the feed guid and a fifth value; a `client` of 0, 40 and 41 characters, or none | the entry is built new: no hint, lower case, no fifth value but the name; no name past 40 characters |
-| 45 | the listener turns the sync off everywhere, and on again | off: no entries, the `taken` tags, tags `alt`, `previous`, `["deleted","1"]` only. Another device that reads it publishes nothing and keeps its log. On: `deleted` goes, `N` is not taken again. On with an empty queue still publishes |
+| 45 | the listener turns the sync off everywhere, and on again | off: no entries, the `taken` tags, tags `d`, `alt`, `previous`, `["deleted","1"]` only. Another device that reads it publishes nothing and keeps its log. On: `deleted` goes, `N` is not taken again. On with an empty queue still publishes |
 
 ## The add app: 46 and 47
 
 | # | Input | Expected |
 |---|---|---|
 | 46 | a press on an episode whose item guid holds `?` and whose feed guid has capitals | kind `8334`; tags `alt` and `expiration` = `created_at` + 30 days, nothing else; inside `["action","add"]` first, the entry in lower case with an empty hint, `client`; `\u003f` for `?`. With a guid missing: no note |
-| 47 | the listener's newest `10334` event: none; closed; there but not opened; opened | hidden; hidden; `+ Queue`; and opened: "in your queue" when the pair is on it, else "full" at 50 item entries, else `+ Queue` |
+| 47 | the newest event of one queue of the listener: none; closed; there but not opened; opened | hidden; hidden; `+ Queue`; and opened: "in your queue" when the pair is on it, else "full" at 50 item entries, else `+ Queue` |
 
 ## The list again: 48 to 52
 
@@ -122,6 +123,13 @@ Found while the prose became code, and by a review of the result.
 | 50 | read 200 entries; log `add X` | publish nothing; the add stays in the log, unsent. A longer list from another writer is carried whole |
 | 51 | `P = [A]` removed `X`; a read returns `P`, but one relay answered with an older event | not final; send `P` again. When another device then writes `[X, A, Y]` over `P` from that old copy: publish `[A, Y]`. With no relay behind, 30 s after the `OK`: final, nothing to send |
 | 52 | this device published `P`, then `P2` on top of it, and reads `P2` back after 2 s | the change in `P` is not final, though `P2` names `P`; 30 s after `P2`'s `OK` both are. A later event of another writer that names `P` confirms it |
+
+## One queue per app: 53 and 54
+
+| # | Input | Expected |
+|---|---|---|
+| 53 | relays return this queue, an older copy of it, and newer events with another `d`, with no `d`, of kind `32333` and of another key | the queue is the newest with this kind, pubkey and `d`; with none of those: no queue |
+| 54 | in an add app: two queues, one with an older copy; one closed by its newest event; a `d` that is empty, has a capital, a space or a `:`, or has 41 characters | both, each by its newest event; the closed one is left out and the other stays; no queue for the rest, and one for 40 characters |
 
 ## The suite is mutation-tested
 
@@ -258,3 +266,11 @@ is what fails.
 | Hide the button when the queue does not open | 47 |
 | Say full before there | 47 |
 | Never refuse at 50 in the add app | 47 |
+| Leave d out of the list | 1, 15, 40, 45 |
+| Carry the old d too | 1, 15 |
+| Read the newest event of any queue | 53, 54 |
+| Read a queue of any key | 53, 54 |
+| Read a queue of any kind | 53, 54 |
+| Offer a closed queue | 54 |
+| Offer a queue under any name | 54 |
+| Refuse a name of 40 characters | 54 |

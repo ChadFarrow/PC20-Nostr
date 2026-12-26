@@ -1,8 +1,8 @@
 # Cross-app Up Next Queue on Nostr
 
-`draft` — written 2026-12-05 for review by Chad and Reed; the add note is from
-2026-12-25. **No app writes this yet**, and Reed has not answered on the add
-note. Both kinds are self-assigned.
+`draft` — written 2026-12-05 for review by Chad and Reed; the add note, and one
+queue per app, are from 2026-12-25. **No app writes this yet.** Both kinds are
+self-assigned.
 ([open questions](notes/pc20-queue-rationale.md#open-questions))
 
 Find an episode or a song in one Podcasting 2.0 app, add it to your queue, and
@@ -10,7 +10,7 @@ play it from that queue in another app. Two private events do it:
 
 | | kind | what it is |
 |---|---|---|
-| **the list** | `10334` | the whole queue, in play order; one per user, replaced at each change |
+| **the list** | `32334` | the whole queue of one app, in play order; replaced at each change |
 | **the add note** | `8334` | "add this episode"; one per press, good for 30 days |
 
 It was asked for as: add on onlyboosts.social, play in Boost Me Bitch.
@@ -21,13 +21,16 @@ An app has one of two roles.
 
 | role | today | the list | the add note |
 |---|---|---|---|
-| **queue app** | Boost Me Bitch | reads and writes it | reads it |
+| **queue app** | Boost Me Bitch | reads and writes its own | reads it |
 | **add app** | OnlyBoosts | may read it | writes it |
 
-- **An add app MUST NOT write kind `10334`**, not with a full queue screen
-  either. It asks with a note, and the queue app makes the change. Keep the
-  kind off the list of kinds your code can sign.
-  ([why](notes/pc20-queue-rationale.md#two-roles))
+- **A list has one writer: the app that its [`d` tag](#which-queue) names.** Every
+  other app is an add app for that list. It asks with a note, and the queue app
+  makes the change. ([why](notes/pc20-queue-rationale.md#two-roles))
+- **An app MUST NOT write a list with the `d` of another app**, not with a full
+  queue screen either. An app with no queue of its own keeps kind `32334` off the
+  list of kinds its code can sign. One that has a queue checks the `d` at the one
+  place where it signs.
 - **Only a queue app removes or reorders.** Version 1 has one word for a note,
   `add`. ([Later words](#later-words))
 - **You build an add app?** Read [the add note](#the-add-note) and what it
@@ -44,7 +47,7 @@ that safe, and it is not optional.
 This document is rules. The reasons, the measurements and the history are in
 [the rationale](notes/pc20-queue-rationale.md), and every rule links its own
 with a `(why)`. Every **MUST** is a claim about bytes another app can check;
-the few **SHOULD**s are about what the user sees. The 52 test vectors are in
+the few **SHOULD**s are about what the user sees. The 54 test vectors are in
 [conformance/queue.md](conformance/queue.md) and
 [run against your code](#test-vectors).
 
@@ -56,9 +59,10 @@ All times are unix seconds.
 
 ```json
 {
-  "kind": 10334,
+  "kind": 32334,
   "content": "<NIP-44 v2, encrypted to your own key>",
   "tags": [
+    ["d", "boostmebitch"],
     ["alt", "PC 2.0 Up Next queue (private)"],
     ["previous", "3f9c0a12", "b81e44d0", "07aa9c3e"]
   ]
@@ -77,12 +81,12 @@ private list:
 ]
 ```
 
-- **One plain replaceable event per pubkey.** Kind `10334`, no `d` tag. A user
-  has one queue. ([why](notes/pc20-queue-rationale.md#not-a-playlist))
+- **One addressable event per queue**: kind `32334`, the listener's pubkey, and
+  the `d` of the app that owns it. See [Which queue](#which-queue).
 - **The queue is private. Entries go in `content`, never in the tags.** An `i`
   tag in the tags is relay-indexed and cannot be taken back.
   ([why](notes/pc20-queue-rationale.md#private))
-- **The tags hold `alt` and `previous` only**, plus whatever you
+- **The tags hold `d`, `alt` and `previous` only**, plus whatever you
   [carry](#carry-what-you-cannot-read).
 - **`previous` names the events this one was built on**: the first 8 hex
   characters of the id of the event you read, then that event's own
@@ -94,6 +98,33 @@ private list:
   empty string, and an encrypted `[]`, as an empty queue. (Vector 19)
 - **A closed queue has `["deleted","1"]` in its tags.** See
   [On and off](#on-and-off).
+
+### Which queue
+
+A listener can have several queues, one for each app that keeps one. A queue is
+**kind + pubkey + `d`**, and its address is `32334:<pubkey>:<d>`.
+
+- **`d` is the name of the app that owns the queue**: 1 to 40 characters, only `a`
+  to `z`, `0` to `9` and `-`. An app that keeps two queues gives each its own, for
+  example `onlyboosts-radio`. (Vector 54)
+  ([why](notes/pc20-queue-rationale.md#one-per-app))
+- **One `d` for all your sites, versions and devices, for ever.** Another `d` is
+  another queue, and an empty one.
+- **Take a `d` that no other app has.** In use:
+
+  | `d` | app | show it as |
+  |---|---|---|
+  | `boostmebitch` | Boost Me Bitch | Boost Me Bitch |
+
+  Show a `d` that you do not know as it is.
+- **All that this document says of "the list" is about one address.** The newest
+  event, a trusted read, the mark, `previous`, a closed queue: each one goes by
+  kind, pubkey and `d`. A newer event of another queue is no news about yours, and
+  a closed one closes only itself. (Vectors 53, 54)
+- **To read your own queue**: `{"kinds":[32334],"authors":[<pubkey>],"#d":["<d>"]}`.
+- **To find a listener's queues**: the same without `#d`. Take the newest event of
+  each `d`. Leave out one with `["deleted","1"]`, and one whose `d` has another
+  form or is not there. (Vector 54)
 
 ## Entries
 
@@ -217,9 +248,11 @@ The plaintext of `content` is a stringified tag array, as in the list:
 ### In the add app
 
 - **Show "+ Queue" only when both are true.** You know the feed guid and the
-  item guid; and the newest kind `10334` event of the listener is there and has
-  no `["deleted","1"]`. That event means the sync is on, and seeing it needs
-  no decrypt. (Vector 47)
+  item guid; and the listener has a [queue](#which-queue) that is not closed. Its
+  event means that the sync is on, and seeing it needs no decrypt. (Vectors 47,
+  54)
+- **Several queues: the listener chooses.** You MAY remember the choice. With one
+  queue there is nothing to ask.
 - **You MAY open the list, to show more**: the pair is on it, "in your queue";
   it is full, refuse the add. When you did not open it, or it did not open,
   send the note: the queue app sorts it out. (Vector 47)
@@ -351,8 +384,8 @@ Run it after a change (SHOULD wait about 3 seconds after the last one), on
 load, when the app comes back into view, and when a subscription delivers a
 new list or a new add note.
 
-The device keeps two things, per pubkey, across page loads: the **log**, and
-the **mark** — the newest event of this kind it has read, or published and
+The device keeps two things, per pubkey and `d`, across page loads: the **log**,
+and the **mark** — the newest event of this queue it has read, or published and
 seen accepted, kept whole, signed bytes and all. "Newer" is NIP-01's order:
 the later `created_at`; on a tie, the lower id. A change is **sent in** an
 event when a relay you read answered `OK` `true` to that event — note the time
@@ -427,7 +460,7 @@ The sync is off until the listener turns it on in the queue app.
   event is what an add app looks for. (Vectors 34, 45)
 - **Off for this device:** stop the cycle. Publish nothing.
 - **Off everywhere** ("Remove from Nostr"): run the cycle, but publish a
-  **closed queue**. Its tags are `alt`, `previous` and `["deleted","1"]`,
+  **closed queue**. Its tags are `d`, `alt`, `previous` and `["deleted","1"]`,
   nothing else. Inside are the `taken` tags that are still in date, and no
   entry. The log is empty after it. (Vector 45)
   ([why](notes/pc20-queue-rationale.md#closed))
@@ -487,12 +520,15 @@ Alternatives considered are in
   what you finished, are not in this event.
 - **No "now playing" for other people.** [NIP-38](https://github.com/nostr-protocol/nips/blob/master/38.md)
   kind `30315` with `d` `music` already does that.
-- **Not a playlist.** No title, no `d` tag, no second queue, nothing to share
-  or follow.
+- **Not a playlist.** No title, nothing to share or follow, and no second queue in
+  one app unless that app gives it a `d` of its own.
+  ([why](notes/pc20-queue-rationale.md#not-a-playlist))
+- **Nothing stops an app that breaks the rule of one writer.** All apps sign with
+  the listener's key, so a relay cannot tell them apart.
 - **Relays still see the pubkey, the kind, `created_at` and the size**, of both
-  events. So the times you change your queue — often the end of an episode —
+  events, and the `d` of the list: which app the listener keeps a queue in. So the times you change your queue — often the end of an episode —
   stay visible, and so does each press of "+ Queue": how many, and when. Not
-  visible: the episode, the show, the word, and the app. Waiting before a
+  visible: the episode, the show, the word, and the app that added. Waiting before a
   publish blurs the times; it does not hide them.
   ([why](notes/pc20-queue-rationale.md#outside))
 - **An expired note may live on.** A relay may keep it, and anyone may have a
@@ -514,15 +550,15 @@ Alternatives considered are in
 
 ## Test vectors
 
-52 behaviors, stated in [conformance/queue.md](conformance/queue.md) and
+54 behaviors, stated in [conformance/queue.md](conformance/queue.md) and
 executable, with no dependency and no build step:
 
 ```bash
 PC20_QUEUE_ADAPTER=./my-adapter.mjs node --test conformance/queue.test.mjs
 ```
 
-1 to 29 and 48 to 52 are the list, 30 to 45 the add note in a queue app, 46 and 47
-the add app. An add app runs only its own three (13, 46 and 47).
+1 to 29 and 48 to 53 are the list, 30 to 45 the add note in a queue app, 46, 47 and
+54 the add app. An add app runs only its own five (13, 46, 47, 53 and 54).
 
 ---
 

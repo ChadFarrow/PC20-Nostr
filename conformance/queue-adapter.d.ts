@@ -2,8 +2,8 @@
  * The contract `queue.test.mjs` drives, for the Up Next queue (pc20-queue.md).
  * Two roles, and an app usually has one of them:
  *
- *   'queue'  the app that writes the list, kind 10334: newest, plan, mayPublish, settle
- *   'add'    the app that only sends add notes, kind 8334: newest, addNote, offer
+ *   'queue'  an app that writes its own list, kind 32334: newest, plan, mayPublish, settle
+ *   'add'    an app that only sends add notes, kind 8334: newest, openQueues, addNote, offer
  *
  * Export `roles = ['add']` (or `['queue']`) to run only that role's vectors.
  * An adapter that says nothing is tested in both: silence never skips a check.
@@ -14,6 +14,18 @@
  */
 
 export const roles: Array<'queue' | 'add'> | undefined;
+
+/**
+ * The `d` of your own queue, for a queue app. The suite plays your app under
+ * this name; without it, `boostmebitch`.
+ */
+export const d: string | undefined;
+
+/** Which queue: with the kind, its address `32334:<pubkey>:<d>`. */
+export interface Queue {
+  pubkey: string;
+  d: string;
+}
 
 /** A signed event. Its signature is checked before it gets here. */
 export interface NostrEvent {
@@ -47,7 +59,7 @@ export interface Change {
 
 /** What the relays returned. `plaintext` is null when `event` did not decrypt, and "" for an empty `content`. */
 export interface Read {
-  /** The newest kind 10334 event of this pubkey, or null when the relays have none. */
+  /** The newest event of this queue, by kind, pubkey and `d`, or null when the relays have none. */
   event: NostrEvent | null;
   plaintext: string | null;
   /** True when a relay that answered this read returned an older event, or none. Absent: false. */
@@ -66,9 +78,11 @@ export interface PlanInput {
   now: number;
   /** The listener. */
   pubkey: string;
+  /** The queue this app owns. */
+  d: string;
   /** Null means the read is not trusted. It never means "empty". */
   read: Read | null;
-  /** The newest event this device has read, or had accepted. */
+  /** The newest event of this queue that this device has read, or had accepted. */
   mark: NostrEvent | null;
   /** Since when every read has been stale; null when the last one was not. */
   staleSince: number | null;
@@ -85,7 +99,7 @@ export interface Plan {
   status: 'publish' | 'idle' | 'untrusted' | 'stale' | 'unopened' | 'closed' | 'ahead' | 'too-big';
   /** What to encrypt, sign and send; null for nothing. An empty `plaintext` is an empty `content`. */
   publish: null | {
-    kind: 10334;
+    kind: 32334;
     created_at: number;
     tags: string[][];
     plaintext: string;
@@ -104,13 +118,16 @@ export interface Plan {
   waiting: string[];
 }
 
-/** The newest event, by NIP-01's order. Vector 13. */
-export function newest(events: NostrEvent[]): NostrEvent | null;
+/** The newest event of one queue, by NIP-01's order. Events of other queues may be among them. Vectors 13, 53. */
+export function newest(events: NostrEvent[], queue: Queue): NostrEvent | null;
+
+/** The listener's queues that take notes, in any order. Vector 54. */
+export function openQueues(events: NostrEvent[], pubkey: string): Array<{ d: string; event: NostrEvent }>;
 
 /** Steps 1 to 7 of the cycle. Most vectors. */
 export function plan(input: PlanInput): Plan;
 
-/** Step 8, after the signer. `latest` is the newest event seen since `read`. Vector 24. */
+/** Step 8, after the signer. `latest` is the newest event of this queue seen since `read`. Vector 24. */
 export function mayPublish(input: { read: NostrEvent | null; latest: NostrEvent | null }): boolean;
 
 /** Step 9. `okAt` is null when no relay you read answered OK true. Vectors 23, 26, 29, 49. */
@@ -131,7 +148,7 @@ export function addNote(input: { item: Item; app: string; now: number }): null |
 };
 
 /**
- * What to show for one episode. `event` is the listener's newest kind 10334
- * event, `plaintext` null when you did not open it. Vector 47.
+ * What to show for one episode and one queue. `event` is the newest event of that
+ * queue, `plaintext` null when you did not open it. Vector 47.
  */
 export function offer(input: { event: NostrEvent | null; plaintext: string | null; item: Item }): 'hidden' | 'add' | 'there' | 'full';

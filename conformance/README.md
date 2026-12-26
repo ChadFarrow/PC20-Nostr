@@ -4,8 +4,8 @@
 > spec ([`../pc20-playlists.md`](../pc20-playlists.md), kind 32333) has its own
 > 12 reader vectors, adapter and mutation matrix in
 > [`playlists.md`](playlists.md): `node --test conformance/playlists.test.mjs`.
-> The queue draft ([`../pc20-queue.md`](../pc20-queue.md), kinds 10334 and 8334)
-> has 52 in [`queue.md`](queue.md): `node --test conformance/queue.test.mjs`.
+> The queue draft ([`../pc20-queue.md`](../pc20-queue.md), kinds 32334 and 8334)
+> has 54 in [`queue.md`](queue.md): `node --test conformance/queue.test.mjs`.
 
 The 32 test vectors that pin
 [`../pc20-favorites.md`](../pc20-favorites.md), as code you can run against

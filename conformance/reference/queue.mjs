@@ -1,5 +1,5 @@
-// Reference for the Up Next queue (pc20-queue.md): the list, kind 10334, and
-// the add note, kind 8334.
+// Reference for the Up Next queue (pc20-queue.md): one list per
+// queue app, kind 32334 with the app's name in `d`, and the add note, kind 8334.
 //
 // AUTHORED, NOT EXTRACTED. No app runs this file. It exists so the vectors in
 // ../queue.test.mjs have something to run against, and so a stranger can read
@@ -8,7 +8,7 @@
 // The caller decrypts and encrypts. An event reaches this file beside its
 // plaintext, and a plan leaves it as a plaintext to encrypt and tags to sign.
 
-export const LIST_KIND = 10334;
+export const LIST_KIND = 32334;
 export const NOTE_KIND = 8334;
 
 const SHOW = 'podcast:guid:';
@@ -96,6 +96,13 @@ function parseList(plaintext) {
 const itemCount = (list) => new Set(list.entries.flatMap((e) => e.key ?? [])).size;
 const hasTag = (event, name, value) => event.tags.some((t) => t[0] === name && t[1] === value);
 const isClosed = (event) => hasTag(event, 'deleted', '1');
+const isName = (d) => typeof d === 'string' && /^[a-z0-9-]{1,40}$/.test(d);
+
+/** The app a queue belongs to: the value of its first `d` tag. Null when that is no name. */
+function ownerOf(event) {
+  const d = event.tags.find((t) => t[0] === 'd')?.[1];
+  return isName(d) ? d : null;
+}
 
 // --- which event is newer ----------------------------------------------------
 
@@ -105,9 +112,22 @@ function newer(a, b) {
   return a.id < b.id;
 }
 
-/** The queue among the events every relay returned, in any order. Null for none. */
-export function newest(events) {
-  return events.reduce((best, e) => (!best || newer(e, best) ? e : best), null);
+/**
+ * One queue among the events every relay returned, in any order: the newest
+ * with this kind, this author and this `d`. Null for none.
+ */
+export function newest(events, { pubkey, d }) {
+  return events
+    .filter((e) => e.kind === LIST_KIND && e.pubkey === pubkey && ownerOf(e) === d)
+    .reduce((best, e) => (!best || newer(e, best) ? e : best), null);
+}
+
+/** The queues of one listener that take notes: the newest event of each `d`, the closed ones left out. */
+export function openQueues(events, pubkey) {
+  const names = new Set(events.map(ownerOf).filter(Boolean));
+  return [...names].sort()
+    .map((d) => ({ d, event: newest(events, { pubkey, d }) }))
+    .filter(({ event }) => event && !isClosed(event));
 }
 
 /**
@@ -245,16 +265,16 @@ function isFinal(change, { event, behind = false }, now) {
   });
 }
 
-function outerTags(event, closed) {
+function outerTags(d, event, closed) {
   const chain = event ? [event.id.slice(0, 8), ...(event.tags.find((t) => t[0] === 'previous')?.slice(1) ?? [])] : [];
-  const head = [['alt', LIST_ALT], ...(chain.length ? [['previous', ...chain.slice(0, CHAIN)]] : [])];
+  const head = [['d', d], ['alt', LIST_ALT], ...(chain.length ? [['previous', ...chain.slice(0, CHAIN)]] : [])];
   if (closed) return [...head, ['deleted', '1']];
-  const ours = new Set(['alt', 'previous', 'deleted']);
+  const ours = new Set(['d', 'alt', 'previous', 'deleted']);
   return [...head, ...(event?.tags.filter((t) => !ours.has(t[0])) ?? [])];
 }
 
 /** Steps 1 to 7 of one cycle in the queue app: decided, not signed and not sent. */
-export function plan({ now, pubkey, read, mark = null, staleSince = null, log = [], notes = [], turn = null }) {
+export function plan({ now, pubkey, d, read, mark = null, staleSince = null, log = [], notes = [], turn = null }) {
   const stop = (status, resend = null) => ({ status, publish: null, resend, log, queue: null, full: false, waiting: [] });
 
   // 1. A read you do not trust.
@@ -310,7 +330,7 @@ export function plan({ now, pubkey, read, mark = null, staleSince = null, log = 
   return done('publish', {
     kind: LIST_KIND,
     created_at: Math.max(now, event ? event.created_at + 1 : 0),
-    tags: outerTags(event, turn === 'off'),
+    tags: outerTags(d, event, turn === 'off'),
     plaintext,
     changes: kept.filter((c) => result.did.get(c) !== null).map((c) => c.id),
   });
@@ -345,8 +365,8 @@ export function addNote({ item, app, now }) {
 }
 
 /**
- * What the add app shows for one episode. `event` is the newest kind 10334
- * event of the listener, or null; `plaintext` is null when the app did not open it.
+ * What the add app shows for one episode and one queue. `event` is the newest
+ * event of that queue, or null; `plaintext` is null when the app did not open it.
  */
 export function offer({ event, plaintext = null, item }) {
   if (!event || isClosed(event) || !known(item)) return 'hidden';

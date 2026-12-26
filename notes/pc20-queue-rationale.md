@@ -7,8 +7,8 @@ what was seen, what was measured, and what was considered and rejected.
 Every section is anchored so the spec can link to it.
 
 The spec is a draft written on 2026-12-05; the add note, kind `8334`, was added
-on 2026-12-25. **No app writes kind 10334 or 8334 yet**, so
-read each rule as a decision with a named failure behind it, not as observed
+on 2026-12-25, and the list moved from kind `10334` to `32334` the same day. **No
+app writes either kind yet**, so read each rule as a decision with a named failure behind it, not as observed
 practice. Every claim about an app's code names the commit it was read at.
 
 ---
@@ -31,7 +31,8 @@ on 2026-09-06 and never shipped. It could not have let another app add.
 
 Reed raised it again on 2026-12-05, and Chad settled three questions the same
 day: the queue is **private**, its item tag is **item first**, and its kind is
-**10334**. Each section below that one of them settled says so.
+**10334** (since replaced, see [below](#kind)). Each section below that one of them
+settled says so.
 
 On 2026-12-20 Chad said how he sees it (dictated to the dispatcher, trimmed
 as he said it):
@@ -61,6 +62,14 @@ the reason, in
 [a comment on #523](https://github.com/ChadFarrow/boostmebitch/issues/523#issuecomment-8076820999).
 The next section says why.
 
+Reed
+[agreed the same evening](https://github.com/ChadFarrow/boostmebitch/issues/523#issuecomment-8080054800):
+the add note works for him, and only one app should write a given queue. He is not
+ready to build his side yet. He proposed one queue per app, a note that names its
+queue, a "next" beside "end", and, in
+[boostmebitch#1064](https://github.com/ChadFarrow/boostmebitch/issues/1064), a
+playing item that is always first. Chad said yes to all four that night.
+
 ## Two roles
 <a id="two-roles"></a>
 
@@ -84,8 +93,30 @@ What each design gives:
 The kinds make the rule something code can hold. OnlyBoosts signs only the kinds
 in `SITE_SIGN_KINDS` (`login-widget/src/lib/siteApi.js`,
 [`ReedBTC/onlyboosts@5e207f2`](https://github.com/ReedBTC/onlyboosts/blob/5e207f2/login-widget/src/lib/siteApi.js))
-and names the same kinds to a remote signer. `8334` goes on that list and `10334`
-stays off it.
+and names the same kinds to a remote signer. `8334` goes on that list and `32334`
+stays off it, for as long as OnlyBoosts has no queue of its own.
+
+### One queue per app
+<a id="one-per-app"></a>
+
+The draft had one queue per listener, and one app that may write it. Reed saw what
+that means: the kind belongs to Boost Me Bitch, and "if another app wanted a queue
+of its own, there would be nowhere for it to go". With the owner's name in `d`, the
+rule of one writer is part of the address, and music and podcasts stay apart when
+two apps keep them.
+
+- **What it does not give.** The address says who may write; nothing enforces it.
+  An app with a queue of its own has `32334` on the list of kinds it signs, and then
+  only its own check of the `d` keeps it away from the others. That is one line of
+  code, at the place where it signs.
+- **What it costs.** `d` is public. Anyone can see that a key keeps a queue in Boost
+  Me Bitch. With the old kind they saw only that it keeps one, though with one
+  possible writer that said the same.
+- **A name, not a random id**, because an add app must show the listener which
+  queue is which without opening it. The form has no `:`, so an address can be cut
+  at it, and no capitals, so there is one way to write it.
+- **One `d` for all sites of an app.** Boost Me Bitch has several sites. A `d` for
+  each would give a listener several queues with one name.
 
 **Why `remove` is not a word.** "Only Boost Me Bitch deletes" is Chad's rule, not a
 technical limit. With notes, a wrong `remove` would cost one episode and not the
@@ -196,12 +227,12 @@ queue app itself.
 ## A closed queue
 <a id="closed"></a>
 
-The add app shows its button when it finds the listener's kind `10334` event: no
+The add app shows its button when it finds a queue of the listener: no
 decrypt, no setting to share. So "Remove from Nostr" cannot just stop writing; the
 button would stay, and its notes would go nowhere.
 
 - **A last event, not a kind `5`.** A relay that misses the delete keeps serving the
-  old queue. A newer event of the same kind replaces it everywhere. The tag is the
+  old queue. A newer event at the same address replaces it everywhere. The tag is the
   one that [pc20-playlists.md](../pc20-playlists.md) uses for a deleted playlist.
 - **An empty queue is not a closed one.** A listener who played everything still
   wants the button.
@@ -227,12 +258,13 @@ an ordered list of items, which is close to a playlist, so the question is
 whether one format serves both. **The item tag can be shared. The kind should
 not be.** Three facts decide it:
 
-1. **How many.** A user has one queue and any number of playlists.
+1. **How many.** A user has one queue in each app that keeps one, and any number of
+   playlists. The app names the queue; the listener names a playlist.
    [NIP-51](https://github.com/nostr-protocol/nips/blob/master/51.md) already
    draws this line: a *standard list* is one replaceable event per user (no
    `d` tag), and a *set* is one of many (a `d` tag, plus `title` and `image`).
-   It pairs them by kind — `10003` bookmarks and `30003` bookmark sets — with
-   the same items in both.
+   A queue sits between the two: one of many by its `d`, with no title and no
+   picture.
 2. **Who writes.** The app the user plays in writes the queue, on each of their
    devices, at every finished episode. A playlist is usually written by its author, in one app,
    now and then. The queue needs the [cycle](../pc20-queue.md#the-cycle);
@@ -257,7 +289,7 @@ lists kind `34139`, "Music Playlist", an addressable event that points with `a`
 tags at Nostr track events (kind `36787`). It holds no RSS guids, so it does
 not fit Podcasting 2.0 items as it stands.
 
-## Its own kind, and why 10334
+## Its own kind, and why 32334
 <a id="kind"></a>
 
 **Not kind `30078`.** [NIP-78](https://github.com/nostr-protocol/nips/blob/master/78.md):
@@ -276,21 +308,26 @@ episode, and NIP-51 has no merge rule. The
 [favorites review](pc20-favorites-review-2026-11-29.md) found the same for
 kind `10333`.
 
-**Why `10334`** (Chad, 2026-12-05). Checked that day: it is not in the NIPs
-kind table (`nostr-protocol/nips@7b2b463`) or in registry-of-kinds (`@204f47c`),
-and a read-only REQ found no kind `10334` event on the seven relays that
-answered (relay.primal.net, relay.damus.io, relay.ditto.pub, purplepag.es,
-nostr.wine, offchain.pub, relay.wavlake.com; nos.lol and relay.snort.social did
-not connect). That is a floor, and the lesson of `10333` is that unregistered
-is not unused.
+**Why `10334` is gone.** Chad chose it on 2026-12-05 for one queue per listener. A
+kind from 10000 to 19999 is replaceable: a relay keeps one event per key and kind,
+whatever its tags say. Two apps with a queue each would delete each other's.
+[One queue per app](#one-per-app) needs an addressable kind, 30000 to 39999, where
+a relay keeps one event per key, kind and `d`. No app shipped kind `10334`, and no
+REQ ever found an event of it, so there is nothing to move and nothing to read. Do
+not write it.
 
-**Do not take `30334` as a matching set kind.** The same REQ found 17 kind
-`30334` events from 6 pubkeys on relay.ditto.pub, dated 2026-05-22 to
-2026-12-03, from an app not identified.
+**Why `32334`** (Reed's proposal, Chad's yes, 2026-12-25). It stands beside
+playlists at `32333`. Checked that day: it is not in the NIPs kind table
+(`nostr-protocol/nips@d391871`), not in registry-of-kinds (`@c3fb60f`), and not in
+any of the registry's 15 open pull requests. A read-only REQ found no event of it on
+the eleven relays that answered: nos.lol, relay.primal.net, relay.ditto.pub,
+relay.damus.io, relay.nostr.net, nostr.mom, nostr.wine, offchain.pub,
+relay.snort.social, relay.onlyboosts.social and purplepag.es. relay.nostr.band did
+not connect. That is a floor, and the lesson of `10333` is that unregistered is not
+unused.
 
-A queue lives for days, so moving to another number later — for a NIP that
-other apps agree on — is cheap: read the old event once, write the
-new one.
+**Not `30334`**, the number that would match the old one. A REQ on 2026-12-05 found
+17 events of it from 6 pubkeys on relay.ditto.pub, from an app not identified.
 
 ## The queue is private
 <a id="private"></a>
@@ -601,6 +638,8 @@ URLs make each entry longer, so the limit comes sooner.
   50 events, a clear or a reorder is many signatures — a NIP-46 or NIP-55
   signer can prompt for each — and a missed event is a silently missing
   entry.
+- **One queue per listener, kind `10334`.** The draft until 2026-12-25. See
+  [One queue per app](#one-per-app).
 - **The playlist kind with a reserved `d`.** See
   [A queue is not a playlist](#not-a-playlist).
 - **Public.** See [The queue is private](#private).
@@ -630,7 +669,7 @@ key. Two things in its code differ from this format:
 
 **OnlyBoosts**, the add app (`main` at `5e207f2`). It has no queue. Its episode page
 holds both guids (`assets/js/episode-page.js`). It would need: a "+ Queue" button
-where both guids are known and the listener's kind `10334` event is there; the
+where both guids are known and the listener has a queue; the
 note, encrypted and signed; the signed event kept until a relay takes it; `8334` in
 `SITE_SIGN_KINDS`. The permissions that it asks of a remote signer name kinds to
 sign and no `nip44_encrypt` (`signerPerms`, `login-widget/src/lib/siteApi.js`), so a

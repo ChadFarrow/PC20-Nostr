@@ -136,20 +136,22 @@ A **reference repo with seven parts**, none of which is an application.
    change to a rule adds a dated line with its reason to the `Changes` section
    at its end, in the same PR.
 7. **The Up Next queue draft.** `pc20-queue.md` — two private events. The
-   **list**, kind `10334`, is replaceable and holds a user's play queue; the
+   **list**, kind `32334`, is addressable, one per app: its `d` tag names the app
+   that owns it and is the only one that writes it. The
    **add note**, kind `8334`, is a regular event that asks for one add. Reed
    asked for it (boostmebitch#523): add on onlyboosts.social, play in Boost Me
    Bitch. A **draft for Chad and Reed**, written 2026-12-05, the note added
    2026-12-25: no app writes either yet, and Reed has not answered on the note.
    Chad settled five things; do not reopen them without him: private (NIP-44 to
    self), the item-first tag `["i","podcast:item:guid:X","","podcast:guid:F"]`,
-   the number `10334` (2026-12-05), **an add app never writes the list, and only
+   **one queue per app at `32334`** (2026-12-25, Reed's proposal; it replaced
+   `10334`, which held one per listener), **an add app never writes the list, and only
    the queue app deletes** (2026-12-25). So `remove` is not a word a note may
    use; `move` may come, with a queue screen. The list reuses the favorites
    spec's rule 1 (trusted read) and rule 4 (carry) by reference and replaces its
    baseline with a per-device log of changes plus a `previous` tag; read
    `notes/pc20-queue-rationale.md#previous` and `#taken` before touching either.
-   Its 52 vectors are in `conformance/queue.md`, run by
+   Its 54 vectors are in `conformance/queue.md`, run by
    `node --test conformance/queue.test.mjs` against
    `conformance/reference/queue.mjs` (adapter: `PC20_QUEUE_ADAPTER`; an add app
    exports `roles = ['add']`). Test events go only to a local or sandbox test
@@ -560,7 +562,7 @@ and read the other one.
   `podcast:guid:F` at position 1 and turns one saved episode into a favorite
   of the whole show.
 - **Every kind here is self-assigned, not NIP-allocated**: 10333 for
-  favorites, 32333 for playlists, 10334 and 8334 for the queue,
+  favorites, 32333 for playlists, 32334 and 8334 for the queue,
   3369 / 33369 / 23369 for playback events.
   Say so wherever it matters, and keep the collision cost stated: relay filters are
   kind-scoped, so a later NIP landing on the same number would put two
