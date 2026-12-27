@@ -38,8 +38,34 @@ NIP-71 video events hold media that the event itself names. Its `segment` tag
 (start, end, title) is a chapter inside that media. A clip names somebody else's
 episode, so the event would have nothing to put in `imeta`.
 
-A person who also wants to post about a clip writes a normal note with the
-clip's link in it.
+A person who also wants to post a clip gets a second event, the clip note (next
+section).
+
+## Why there is a note too
+<a id="why-a-note-too"></a>
+
+Seven days after the first draft, Chad asked for clips to be replies to the
+episode when they go to Nostr, as boosts are. A saved clip cannot do that: no
+other app shows kind `35333` among the comments of an episode. A note alone
+cannot do the other half: it is signed for good, so an edit would need a second
+post. So there are two events, and each does what it is good at.
+
+**The form is Hopp's, not a new one.** Its page was read on 2026-12-27 (format
+version 1), with its reader in `ClipNotes.kt`. A clip that Hopp published that
+day is on public relays (`0487daf3…`): kind `1`, the two `i` and `k` pairs, one
+`["clip","1405.6","168.8"]`, and `client`. One format for two apps is worth more
+than the same names as the saved clip, so the note has a start and a length, and
+the saved clip keeps `start` and `end`.
+
+**The link between them is a `q` tag** on the note, with the address of the saved
+clip. An `a` or `e` tag on a kind `1` note means a reply (NIP-10), and some
+clients would then take the note out of the episode's comments and look for a
+parent. The note's `["k","35333"]` is there for one query: a maker's own clip
+notes, from any device.
+
+**One note for one clip.** A second one is worse than none: followers see the same
+clip twice, and only one can be found again by its maker. So a writer first asks
+the relays, and an answer that did not come counts as "maybe".
 
 ## The kind number
 <a id="kind-choice"></a>

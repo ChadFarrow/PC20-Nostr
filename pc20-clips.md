@@ -9,6 +9,11 @@ The event is **saved data, not a post.** It shows in no timeline. When the maker
 changes the clip, a new version replaces the old one.
 ([why](notes/pc20-clips-rationale.md#not-a-post))
 
+**The post is a second event, [the clip note](#the-clip-note):** a normal kind `1`
+comment on the episode, in the clip format of the Hopp app. An app can read or
+write either one without the other.
+([why](notes/pc20-clips-rationale.md#why-a-note-too))
+
 This document is rules. The reasons are in
 [the rationale](notes/pc20-clips-rationale.md), and a rule links its own with a
 `(why)`.
@@ -16,9 +21,8 @@ This document is rules. The reasons are in
 **This is a draft for review, and it changes.** [Changes](#changes) lists each
 change with its date and its reason.
 
-**State of play, 2026-12-20.** No app writes kind `35333` yet, and no event of
-it is on a relay. Boost Me Bitch is to be the first writer, on its alpha site
-only.
+**State of play, 2026-12-27.** Boost Me Bitch can write both events, on its alpha
+site only, and reads clip notes there. Hopp writes and reads clip notes.
 
 ## The event
 
@@ -172,6 +176,63 @@ text: show it as text, never as HTML.
   than the version it replaces, also when the device clock is slow.
   `published_at` stays.
 
+## The clip note
+
+A clip note is a **kind `1` note under the episode** that names a stretch of it.
+It follows [Hopp's clip format, version 1](https://gitlab.com/nodesignal/hopp/-/blob/main/docs/clip-format.md),
+which is the source for its rules. This section says only what stands beside it.
+
+```json
+{
+  "kind": 1,
+  "created_at": 1766257200,
+  "content": "Why the feed is the source\n\nClip from Example Show: Episode 146\n12:34 to 13:32\nhttps://example.com/clip/a1b2c3d4e5",
+  "tags": [
+    ["i", "podcast:guid:c90e609a-df1e-596a-bd5e-57bcc8aad6cc"],
+    ["k", "podcast:guid"],
+    ["i", "podcast:item:guid:d98d189b-dc7b-45b1-8720-d4b98690f31f"],
+    ["k", "podcast:item:guid"],
+    ["clip", "754.5", "57.5"],
+    ["q", "35333:79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798:a1b2c3d4e5"],
+    ["k", "35333"],
+    ["r", "https://example.com/clip/a1b2c3d4e5"],
+    ["client", "ExampleApp"]
+  ]
+}
+```
+
+- **`["clip", <start>, <duration>]`, exactly one,** in seconds with at most three
+  decimals. The second number is a length, not an end: the saved clip has `end`.
+- **The `q` tag names the saved clip,** when there is one, with
+  `["k", "35333"]` beside it. A reader that knows neither loses nothing.
+- **A note is signed for good.** One clip gets one note. A change to the clip
+  sends a new version of the saved clip, and never a second note. A writer that
+  cannot tell whether its note is out does not post one.
+- **The content is for people,** and it says everything by itself: the title, the
+  times, and the page's link alone on the last line. A reader MUST NOT take the
+  times from it.
+- **No payment mark,** as for [the saved clip](#a-clip-is-not-a-boost).
+- **A note with no `clip` tag, with two, or with a number that is not plain
+  decimal digits is an ordinary comment.** So is one with no show or with two
+  episodes, for a reader that looks episodes up by both GUIDs.
+- **A reader plays it only as a clip of the show it names.** Notes of an episode are
+  found by the item GUID alone, and two feeds can carry the same one. Before it
+  plays a note from an episode's page, a reader MUST compare the note's
+  `podcast:guid` with that show, without regard to case.
+- A reader MAY refuse a stretch by its length. Hopp plays 3 seconds to 5 minutes,
+  so a writer keeps the content complete for a clip outside that.
+
+An app asks the person before the first post, in words that say it is public and
+stands under the episode. A yes to saved data is not a yes to a post.
+
+To delete, sign one kind `5` for both: the `a` and `k` tags of
+[Delete](#delete), and `["e", <note id>]` with `["k", "1"]`.
+
+```text
+notes of one episode:  {"kinds":[1], "#i":["podcast:item:guid:<X>"]}
+a maker's own notes:   {"kinds":[1], "authors":[<pubkey>], "#k":["35333"]}
+```
+
 ## Versions
 
 **The newest version of an address wins:** the higher `created_at`; on a tie,
@@ -264,9 +325,17 @@ Behaviors to pin in a reader, with the events above:
    clip and not an error: another app can use the number.
 8. An `r` of `javascript:alert(1)` makes no link, and the clip still shows.
 9. No boost total, count or leaderboard changes when a clip arrives.
+10. The [clip note](#the-clip-note) example plays from 754.5 to 812.
+11. The same note with a second `clip` tag, or with a duration of `0`, `1e2` or
+    `-5`, is an ordinary comment.
+12. The same note, read on the page of an episode of another feed with the same
+    item GUID, does not play there.
 
 ## Changes
 
 Newest first. A change to a rule gets a line here, with its reason.
 
+- **2026-12-27: the clip note is added,** a kind `1` note in Hopp's format beside
+  the saved clip, because a clip should stand under its episode as a boost does.
+  Nothing in the saved clip changed.
 - **2026-12-20: first version,** a draft for review.

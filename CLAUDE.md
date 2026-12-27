@@ -132,12 +132,15 @@ A **reference repo with seven parts**, none of which is an application.
 
 7. **The clip draft.** `pc20-clips.md` — kind 35333, one addressable event per
    podcast clip: the episode and its feed as two NIP-73 `i` tags, `start`,
-   `end`, `title` and an `r` link. Written 2026-12-20, a **draft for review**:
-   no app writes it yet, and Boost Me Bitch's alpha site is to be the first.
+   `end`, `title` and an `r` link. Written 2026-12-20, a **draft for review**.
+   Since 2026-12-27 it also has the clip NOTE: a kind `1` comment on the episode
+   in the Hopp app's clip format, version 1, whose own page is the source of its
+   rules. Boost Me Bitch's alpha site writes both.
    Rules in the spec, reasons in `notes/pc20-clips-rationale.md`, vectors in
-   prose only until the form settles. Chad decided that a clip is saved data
-   (replaceable), not a kind `1` post, and that a maker who hides their name
-   gets no event; do not reopen either without him. Its `i` tags are one
+   prose only until the form settles. Chad decided on 2026-12-20 that a clip is saved data
+   (replaceable), and on 2026-12-27 that a press also posts the note, once for a
+   clip. A maker who hides their name gets no event. Do not reopen these without
+   him. Its `i` tags are one
    identifier each, unlike kinds 10333 and 32333, because "all clips of this
    episode" needs the item at position 1. Its `k` tags are required, also on a
    tombstone: nothing stops another app from using the number, and the `k` tag
