@@ -21,7 +21,7 @@ This document is rules. The reasons are in
 **This is a draft for review, and it changes.** [Changes](#changes) lists each
 change with its date and its reason.
 
-**State of play, 2026-12-27.** Boost Me Bitch can write both events, on its alpha
+**State of play, 2026-12-29.** Boost Me Bitch can write both events, on its alpha
 site only, and reads clip notes there. Hopp writes and reads clip notes.
 
 ## The event
@@ -211,6 +211,14 @@ which is the source for its rules. This section says only what stands beside it.
 - **The content is for people,** and it says everything by itself: the title, the
   times, and the page's link alone on the last line. A reader MUST NOT take the
   times from it.
+- **The clip itself MAY be in the note, as a video.** Then the address of an MP4 is
+  alone on the last line, below the page's link and an empty line, and one `imeta`
+  tag ([NIP-92](https://github.com/nostr-protocol/nips/blob/master/92.md)) describes it: `url`, `m`, `x`, `size`, `dim`, `duration`. It is the
+  whole clip: a writer that cannot make or upload all of it posts the link only. A
+  reader that shows the clip with a player of its own MAY leave the file's address out of the text.
+  ([why](notes/pc20-clips-rationale.md#why-a-video-too))
+- **Somebody who posts a clip that is not theirs** sends the same note with no `q` and
+  no `["k", "35333"]`: the saved clip is not theirs to name.
 - **No payment mark,** as for [the saved clip](#a-clip-is-not-a-boost).
 - **A note with no `clip` tag, with two, or with a number that is not plain
   decimal digits is an ordinary comment.** So is one with no show or with two
@@ -335,6 +343,8 @@ Behaviors to pin in a reader, with the events above:
 
 Newest first. A change to a rule gets a line here, with its reason.
 
+- **2026-12-29: a clip note may hold the clip as a video,** because a video plays in
+  every feed and a link does not. A note with a link only is as valid as before.
 - **2026-12-27: the clip note is added,** a kind `1` note in Hopp's format beside
   the saved clip, because a clip should stand under its episode as a boost does.
   Nothing in the saved clip changed.

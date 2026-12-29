@@ -67,6 +67,21 @@ notes, from any device.
 clip twice, and only one can be found again by its maker. So a writer first asks
 the relays, and an answer that did not come counts as "maybe".
 
+<a id="why-a-video-too"></a>
+
+### Why a video too
+
+A link asks a follower to leave the feed. An MP4 address on the last line is what
+most Nostr clients play in place, and `imeta` tells them its size and shape before
+they load it. The link stays, because the page has the episode around the clip and
+the video does not (Chad, 2026-12-29: "just being embedded is better or maybe both").
+
+**The whole clip or none of it,** because a note is signed for good: the first two
+minutes of a longer clip would stand under the full clip's name for ever.
+
+**The file is not the source of the clip.** The `clip` tag is, as before: a file on
+an upload server can go away, and the episode's own file is what a podcast app plays.
+
 ## The kind number
 <a id="kind-choice"></a>
 
