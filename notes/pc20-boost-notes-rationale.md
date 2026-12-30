@@ -119,8 +119,8 @@ about what the person did, and they pressed 121.
 — *"leave it like it is"*.
 
 **The playback-events draft already says so, from the other side.**
-[nip-value-playback-events.md](../nip-value-playback-events.md#kind-3369-value-playback-receipt)
-makes a receipt's `amount` what SETTLED and states that a kind `1` boost note
+[nip-value-playback-events.md](../nip-value-playback-events.md#kind-3369-the-quiet-record)
+makes a record's `amount` what SETTLED and states that a kind `1` boost note
 does the opposite on purpose. The two rules agree; they describe different
 things.
 
@@ -237,13 +237,16 @@ because the `t` tag, not the text, is what marks a boost note for a program.
 by general clients that follow NIP-73. boostmebitch puts its landing URLs there
 and candr.space its home page.
 
-Kinds `10333` and `3369` put the item guid at position 2 instead — a
-`<podcast:remoteItem>` as one tag — because no general client renders them.
+Kind `10333` puts the item guid at position 2 instead — a
+`<podcast:remoteItem>` as one tag — because no general client renders it.
 A NIP-73 client reading that layout on a kind `1` would show the item guid as a
-link. The playback-events draft already records the difference
-([What this format does not do](../nip-value-playback-events.md#what-this-format-does-not-do)):
-a `#i` filter written for one layout does not find the other, so read the kind
-before you read the tag.
+link. A `#i` filter written for one layout does not find the other, so read the
+kind before you read the tag.
+
+**Kind `3369` had the `10333` form from #34 until 2026-12-30, and now has this
+one:** no app ever wrote the other form, it left no filter that finds a song by
+its own guid, and one `#i` filter now finds a song's boost notes and its quiet
+records together.
 
 ## The first feed is the item's own feed
 <a id="first-feed"></a>
@@ -333,9 +336,9 @@ sats and the boostagram's metadata. Only the note goes.
 **A stream payment stays a SHOULD NOT.** The question named auto-boosts, and
 the answer did not reach streams, so their rule is the first draft's.
 
-**This rule is about kind `1`.** Whether an auto-boost may ever be published as
-a playback event is a question for
-[that draft](../nip-value-playback-events.md), whose privacy section already
+**This rule is about kind `1`.** Chad decided on 2026-12-30 that an auto-boost
+gets a quiet record instead, one for each auto-boost and not one per show:
+*"I want 3369 per auto boost"*. [That draft](../nip-value-playback-events.md)
 says to ask the listener separately and to default to off. Nothing here asks an
 app to write one.
 

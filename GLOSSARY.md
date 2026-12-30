@@ -136,6 +136,11 @@ second one overwrites everything the first added.
 user's podcast and music favorites. It is **self-assigned, not allocated by any
 NIP**, so a future NIP could land on the same number.
 
+**kind 3369, the quiet record** — the number
+[this repo's draft](nip-value-playback-events.md) uses for a public record of one
+automatic payment, an auto-boost or streamed sats. It says what a boost note
+says, but no client shows it in a feed. Also self-assigned.
+
 **NIP** — a Nostr Implementation Possibility, the numbered documents that
 define how things work. NIP-57 is zaps, NIP-47 is wallet connect.
 

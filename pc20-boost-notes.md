@@ -156,8 +156,9 @@ Kind `1`. The blocks below, in this order, one blank line between each:
 | `q` | the zap receipt the body quotes | with that `nevent` |
 
 13. **One identifier in each `i` tag.** Position 2 is NIP-73's URL hint, so
-    the item guid gets a tag of its own. This is NOT the layout of kind
-    `10333` or `3369`, which put the item guid at position 2.
+    the item guid gets a tag of its own. Kind `3369`, the quiet record of an
+    automatic payment, has the same layout. Kind `10333` does NOT: it puts the
+    item guid at position 2.
     ([why](notes/pc20-boost-notes-rationale.md#one-identifier))
 
 14. **The first `podcast:guid` MUST be the feed the boosted item lives in.**
@@ -185,8 +186,10 @@ Kind `1`. The blocks below, in this order, one blank line between each:
     kind `1`, from the app that sent it or from a receiver. The payment and
     its boostagram still go out; only the note is left out. A stream payment
     SHOULD NOT get one either. A receiver knows which it holds only from the
-    boostagram's `action`. This rule is about kind `1` only;
-    [the playback events](nip-value-playback-events.md) are a separate draft.
+    boostagram's `action`. This rule is about kind `1` only: when the
+    listener turns it on, an app can write
+    [a quiet record](nip-value-playback-events.md), kind `3369`, for these
+    payments instead.
     ([why](notes/pc20-boost-notes-rationale.md#pressed))
 
 19. **One boost, one note,** however many legs it split into.
