@@ -900,10 +900,11 @@ each other indefinitely.
   by item means fetching the lists and reading position 2.
 - **An item is addressed differently here than in a kind:1 note.** A boost note
   tags the episode as `["i", "podcast:item:guid:<itemGuid>"]`, which is
-  NIP-73's own convention and is what both shipped apps write. This list, and
-  [the playback events](../nip-value-playback-events.md), put the feed at
-  position 1 instead. A `#i` filter written for one does not find the other,
-  and nothing in either format signals the difference.
+  NIP-73's own convention and is what both shipped apps write;
+  [the playback events](../nip-value-playback-events.md) do the same since
+  2026-12-30. This list puts the feed at position 1 instead. A `#i` filter
+  written for one does not find the other, and nothing in either format signals
+  the difference.
 - **No way to say an item is NOT a favorite.** The list holds choices, so a
   removal is an absence. That is what makes the baseline load-bearing: without
   one, a writer cannot tell an entry it removed from an entry another app

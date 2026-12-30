@@ -111,37 +111,46 @@ same 35 run against it. → **[conformance/](conformance/)**. Both existing apps
 found their defects by shipping instead; one of them logged fifteen, and the
 worst passed every check the other fourteen added.
 
-**[nip-value-playback-events.md](nip-value-playback-events.md)** publishes
-what a streaming-sats or auto-boost payment was for, at kinds 3369 / 33369 /
-23369, so the metadata reaches something other than the recipient's Lightning
-node. One receipt:
+**[nip-value-playback-events.md](nip-value-playback-events.md)** is the quiet
+record of an automatic payment, kind 3369: what a boost note says about a
+streaming-sats payment or an auto-boost, in an event that no client shows in a
+feed. Two optional kinds go with it, 33369 for totals and 23369 for a live
+display. One record, for a song heard in a podcast episode:
 
 ```json
 {
   "kind": 3369,
+  "created_at": 1798632005,
   "content": "",
   "tags": [
-    ["i", "podcast:guid:c90e609a-df1e-596a-bd5e-57bcc8aad6cc",
-          "podcast:item:guid:d98d189b-dc7b-45b1-8720-d4b98690f31f"],
+    ["i", "podcast:guid:aaaaaaaa-aaaa-5aaa-8aaa-aaaaaaaaaaaa", "https://app.example.com/album/example-album"],
+    ["i", "podcast:item:guid:example-song-1", "https://app.example.com/song/example-song-1"],
+    ["i", "podcast:guid:bbbbbbbb-bbbb-5bbb-8bbb-bbbbbbbbbbbb", "https://app.example.com/show/example-podcast"],
+    ["i", "podcast:item:guid:https://podcast.example.com/episodes/42", "https://app.example.com/episode/42"],
+    ["k", "podcast:guid"],
     ["k", "podcast:item:guid"],
-    ["amount", "30000"],
+    ["amount", "100000"],
     ["action", "auto"],
-    ["start", "1740000000"],
-    ["end", "1740000180"],
-    ["position", "412"],
-    ["app", "MSP 2.0"],
-    ["alt", "30 sats streamed to Copenhagen Time (value playback receipt)"]
+    ["start", "1798631800"],
+    ["end", "1798632000"],
+    ["position", "1520"],
+    ["session", "example-session-1"],
+    ["app", "ExampleApp"],
+    ["name", "Example Listener"],
+    ["r", "https://app.example.com/song/example-song-1"],
+    ["alt", "100 sats streamed to Example Song by Example Artist from Episode 42 of Example Podcast via ExampleApp"]
   ]
 }
 ```
 
+The first feed and item were paid; the next pair is where the song was heard.
 `amount` is what SETTLED, never what was owed — a value block splits one
 payment across several recipients and any leg can fail on its own.
 
-One app implements the receipt kind, on a branch, unmerged — so it is the
-earlier of the two by a wide margin. Its privacy section is the part to
-read first: per-track receipts under a listener's own key are a public
-timestamped listening history, and "share my boosts" is not consent for it.
+It is a draft. One app wrote an earlier form until 12 December 2026, and no app
+writes this one yet. Read its privacy section first: records under a listener's
+own key are a public timestamped listening history, and "share my boosts" is
+not consent for it.
 
 **[pc20-playlists.md](pc20-playlists.md)** is one addressable event per music
 playlist, at kind 32333. A playlist that lives only on Nostr carries its songs.

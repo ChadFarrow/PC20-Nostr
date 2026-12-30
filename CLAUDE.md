@@ -60,14 +60,18 @@ A **reference repo with six parts**, none of which is an application.
    goes into the three files above like any other rule, and every claim in
    the review is about the commits its "Read at" table names.
 2. **The playback-events spec.** `nip-value-playback-events.md` — kinds
-   3369 / 33369 / 23369, for publishing what a streaming-sats or auto-boost
-   payment was for, so the metadata reaches something other than the
-   recipient's Lightning node. Also prose only, and **much earlier than the
-   favorites spec**: as of 2026-08-25 no allowlisted repo implements these
-   kinds on its default branch — only `boostmebitch`, on the unmerged branch
-   `claude/new-relay-type-draft-6osmum`. Read its privacy section first.
-   Per-track receipts under a listener's own key are a public timestamped
-   listening history, and "share my boosts" is not consent for that.
+   3369 / 33369 / 23369. Kind 3369 is the quiet record of one automatic
+   payment: the same information as the boost note (part 5), so that apps can
+   share it without a post. Also prose only. Rewritten 2026-12-30: 3369 now has
+   the boost note's layout, one id per `i` tag, and the FIRST feed + item is
+   what was paid, later ones are where it was heard. That is not the kind 10333
+   layout, so never carry one over to the other. Chad decided: one record per
+   automatic payment, not per show, and no `p` tag, so it never pings the
+   artist. `boostmebitch` wrote an earlier form until 2026-12-12 and no app
+   writes this one yet; correct the draft's status when one does. Read its
+   privacy section first: records under a listener's own key are a public
+   timestamped listening history, and "share my boosts" is not consent for
+   that.
 3. **The conformance suite.** `conformance/` — the favorites spec's 35 test
    vectors, executable. `node --test conformance/vectors.test.mjs` (name the
    file, not the directory: `node --test conformance/` fails to resolve on
