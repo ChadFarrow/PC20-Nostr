@@ -67,8 +67,11 @@ A **reference repo with six parts**, none of which is an application.
    what was paid, later ones are where it was heard. That is not the kind 10333
    layout, so never carry one over to the other. Chad decided: one record per
    automatic payment, not per show, and no `p` tag, so it never pings the
-   artist. `boostmebitch` wrote an earlier form until 2026-12-12 and no app
-   writes this one yet; correct the draft's status when one does. Read its
+   artist. Since 2026-12-30 the listener may also choose an anonymous record, under the
+   app's own key, with no name and no key of theirs, and no proof of payment (his
+   words: "the same setting as boosts do with my feed, anon or none"). `boostmebitch`
+   writes this form on its alpha site only; correct the draft's status when that
+   changes. Read its
    privacy section first: records under a listener's own key are a public
    timestamped listening history, and "share my boosts" is not consent for
    that.
