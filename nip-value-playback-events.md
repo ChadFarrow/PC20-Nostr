@@ -24,9 +24,10 @@ an episode, the third those of one listener.
 [If you only read](#if-you-only-read) says how to use the answer.
 
 **Status, 30 December 2026.** Boost Me Bitch wrote about 200 records in an
-earlier form from August to 12 December 2026, then stopped. A new version, in
-the form below, is in work. No app writes this form yet, so read each rule as a
-design decision and not as observed practice.
+earlier form from August to 12 December 2026, then stopped. Since 30 December 2026
+it writes the form below on its test site only, for a listener who chose it. No
+other app is known to write it, so read each rule as a design decision and not as
+observed practice.
 
 ## A boost note and a quiet record
 
@@ -41,7 +42,7 @@ that on. The two hold the same information:
 | The kinds of those ids | one `k` for each kind | the same |
 | A web page for each id | position 2 of the `i` tag | the same |
 | How much | `amount`: what the person **chose** | `amount`: what **settled** |
-| Who paid | the key that signs, or `sender`; the name in the text | the key that signs; `name` |
+| Who paid | the key that signs, or `sender`; the name in the text | the key that signs; `name`. [An anonymous record](#an-anonymous-record) does not say it |
 | Which app | `client`; `via <app>` in the text | `app`; `via <app>` in `alt` |
 | The sentence | in the text | in `alt` |
 | The page of the paid thing | a link in the text | `r` |
@@ -146,11 +147,12 @@ Check again before you depend on them.
 3. **Off until the listener turns it on.** Quiet is not private: anyone can look
    up what this person listened to, when, and what they paid. A listener who
    agreed to post boosts did not agree to this. Ask for it by itself.
-4. **No record for an anonymous payment.** Leaving `name` out is not enough. The
-   listener's key signs the record, and that key is the person. A payment is
-   anonymous when the listener chose to hide who they are, also when the app then
-   sends a default name. `start` and `end` of another record never cover time that
-   was heard as anonymous.
+4. **An anonymous payment never gets a record under the listener's key.** Leaving
+   `name` out is not enough: that key is the person. A payment is anonymous when
+   the listener chose to hide who they are, also when the app then sends a default
+   name. `start` and `end` of another record never cover time that was heard as
+   anonymous. When the listener chose it, the app MAY sign
+   [an anonymous record](#an-anonymous-record) with its own key.
 5. **No record when you do not know that the payment settled.** A wallet that
    does not answer in time may have paid or not
    ([NIP-47](https://github.com/nostr-protocol/nips/blob/master/47.md)). A signed
@@ -171,8 +173,8 @@ Check again before you depend on them.
 | `k` | the kind of an `i` tag's id | one for each kind the `i` tags hold |
 | `amount` | millisats that settled, as a string | yes |
 | `action` | `stream` or `auto`, as in the payment's boostagram | yes |
-| `start` | unix seconds: start of the time this payment is for | yes |
-| `end` | unix seconds: end of that time | yes |
+| `start` | unix seconds: start of the time this payment is for | yes, but never in an anonymous record |
+| `end` | unix seconds: end of that time | the same |
 | `alt` | the sentence | yes |
 | `app` | the boostagram's `app_name` | yes, when the payment carried one |
 | `name` | the boostagram's `sender_name` | when the payment carried one |
@@ -226,6 +228,42 @@ what this format has no place for.
 | `q`, a zap receipt | an automatic payment has none |
 | the message | an automatic payment has none that the listener typed for it |
 
+### An anonymous record
+
+The app signs it with its own key, for a listener who chose that. It says what was
+paid, how much and when it settled, and **nothing about the listener, and nothing
+that ties two of their records together.** All other rules stay.
+
+- **No `name`, no `position`, no `start` and no `end`.** The end of one record is
+  the start of the next one, so these times would join the records of one listen.
+- **`session` holds a new random value for each record**, or it is left out. With
+  it, two listeners who pay the same in the same second make two events.
+- **Send it to the app's own relays**, never to the listener's list, which points
+  to them.
+- **It has no proof of payment.** An app's server that signs for its listeners
+  signs what a browser tells it. So it takes no text from there, only guids and
+  numbers, and reads each title itself.
+
+```json
+{
+  "kind": 3369,
+  "created_at": 1798632005,
+  "content": "",
+  "tags": [
+    ["i", "podcast:guid:aaaaaaaa-aaaa-5aaa-8aaa-aaaaaaaaaaaa", "https://app.example.com/album/example-album"],
+    ["i", "podcast:item:guid:example-song-1", "https://app.example.com/song/example-song-1"],
+    ["k", "podcast:guid"],
+    ["k", "podcast:item:guid"],
+    ["amount", "100000"],
+    ["action", "auto"],
+    ["session", "11111111-1111-4111-8111-111111111111"],
+    ["app", "ExampleApp"],
+    ["r", "https://app.example.com/song/example-song-1"],
+    ["alt", "100 sats streamed to Example Song by Example Artist via ExampleApp"]
+  ]
+}
+```
+
 ### Signing and sending
 
 14. **Never open a signer's question from a page that is not on the screen.** A
@@ -263,8 +301,10 @@ what this format has no place for.
   document put the item guid at position 2 of the feed's `i` tag. No app is known
   to have written that, but if position 2 starts with `podcast:item:guid:`, it is
   the item and not a URL.
-- **A record is a claim by the person who signed it.** Most ways to pay give no
-  public proof. It is good for statistics and wrong for settling an account.
+- **A record is a claim by the key that signed it, not a proof.** Most ways to pay
+  give no public proof. It is good for statistics and wrong for settling an account.
+- **A record with no `start` is an anonymous one.** An app signed it, so its author
+  is not a listener. Add it to the song's sum, never to a person's.
 
 ## Kind 33369: one person's total
 
@@ -272,10 +312,11 @@ An addressable event with one person's total for one feed, item or artist, so
 that a reader gets one event and not hundreds of records.
 
 **The total is calculated from the `3369` records each time, never counted up.**
-It covers all records of its author for that thing, from every app. Two apps with
-one key then read the same records, get the same total, and the second one has
-nothing to write. An app that keeps its own counter gets a number that nobody else
-can check, and the next app replaces it.
+It covers all records of its author for that thing, from every app. An app's key is
+not a person, so nobody writes a total of anonymous records. Two apps with one key
+then read the same records, get the same total, and the second one has nothing to
+write. An app that keeps its own counter gets a number that nobody else can check,
+and the next app replaces it.
 
 | Total of | `i` tags | `d` | Counts each record with |
 |---|---|---|---|
@@ -365,7 +406,7 @@ An empty read afterwards is correct and is not a refusal.
 - **Send `3369` to relays that the listener's other apps read**, such as the write
   relays of their
   [NIP-65](https://github.com/nostr-protocol/nips/blob/master/65.md) list. A total
-  is only right when each app can see all the records.
+  is only right when each app can see all the records. Never an anonymous one.
 - **Plan for one record per song, not for the timer.** A payment every ten minutes
   is 144 records in a full day. A music show with one payment per song is several
   times that rate, and that rate meets a relay's limit first.
@@ -382,10 +423,9 @@ Read on 30 December 2026, with nothing written: `relay.damus.io` and
 they are off by default (rule 3).
 
 - **The key.** Sign with the listener's own key only after they turned the records
-  on. An app can also sign with a new key for each session, thrown away afterwards,
-  or with its own server's key. It then leaves `name` out, or the record names the
-  person again. A server key puts the history of many people under one key, so it
-  fits a podcaster's own numbers better than an app's listeners.
+  on. For everyone else there is [the anonymous record](#an-anonymous-record), under
+  the app's key. A pattern stays: some records of one show, a few minutes apart, can
+  be one listen.
 - **The totals are easier to search than the records.** One `#d` filter shows who
   paid a song and how much, and a total never goes down. Ask for `33369` with its
   own switch, also off by default.
@@ -400,8 +440,10 @@ makes.
 1. **One of four recipients fails.** `amount` is the sum of the three that
    succeeded.
 2. **The wallet never answers.** No record.
-3. **An anonymous payment.** No event is signed at all. A test that only checks for
-   a missing `name` does not find the leak.
+3. **An anonymous payment.** The listener's key signs nothing. A test that only
+   checks for a missing `name` does not find the leak. When the app writes anonymous
+   records: two payments of one listener give two records with another `session`
+   each, and with no `name`, `position`, `start` or `end`.
 4. **The song changes before the payment settles.** The first pair is the song that
    was paid, not the one that plays now.
 5. **A song `S` of feed `A`, heard in episode `E` of show `F`.** The `i` tags in
