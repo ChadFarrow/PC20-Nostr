@@ -149,7 +149,8 @@ Check again before you depend on them.
 4. **No record for an anonymous payment.** Leaving `name` out is not enough. The
    listener's key signs the record, and that key is the person. A payment is
    anonymous when the listener chose to hide who they are, also when the app then
-   sends a default name.
+   sends a default name. `start` and `end` of another record never cover time that
+   was heard as anonymous.
 5. **No record when you do not know that the payment settled.** A wallet that
    does not answer in time may have paid or not
    ([NIP-47](https://github.com/nostr-protocol/nips/blob/master/47.md)). A signed
@@ -180,7 +181,8 @@ Check again before you depend on them.
 | `r` | the page of the paid thing on the sender's site | no |
 | `bolt11`, `preimage` | the invoice and its preimage, when the payment had exactly one | no |
 
-`content` is an empty string.
+`content` is an empty string. `created_at` is the moment the payment settled, also
+when the record is signed later.
 
 7. **The `i` and `k` tags follow [the boost note's rules 13 to
    16](pc20-boost-notes.md#tags):** one id in each `i` tag, the URL hint at
@@ -229,8 +231,8 @@ what this format has no place for.
 14. **Never open a signer's question from a page that is not on the screen.** A
     record comes every few minutes, and an app often cannot know before the first
     question whether the signer will ask.
-    - An app MAY ask while it is on the screen. Its settings tell the listener to
-      allow kind `3369` for always in the signer.
+    - An app MAY ask while it is on the screen, once for each record at most. Its
+      settings tell the listener to allow kind `3369` for always in the signer.
     - A record that waits for a signature stays on the device. It goes out only
       under the account that paid. When the listener turns the records off, drop it.
     - One "no" drops all records that wait, and the app does not ask again in that
