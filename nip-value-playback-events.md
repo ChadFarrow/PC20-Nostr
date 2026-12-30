@@ -226,10 +226,15 @@ what this format has no place for.
 
 ### Signing and sending
 
-14. **Never ask the listener for each record.** One comes every few minutes. Sign
-    without a question only when the signer allows it. When it does not, write no
-    record, and say so in the settings. Never open a signer's question from a page
-    that is not on the screen.
+14. **Never open a signer's question from a page that is not on the screen.** A
+    record comes every few minutes, and an app often cannot know before the first
+    question whether the signer will ask.
+    - An app MAY ask while it is on the screen. Its settings tell the listener to
+      allow kind `3369` for always in the signer.
+    - A record that waits for a signature stays on the device. It goes out only
+      under the account that paid. When the listener turns the records off, drop it.
+    - One "no" drops all records that wait, and the app does not ask again in that
+      session.
 15. **To try again, send the same signed event.** A relay keeps one copy of it. A
     new signature makes a second record, and it counts as a second payment.
 16. **A record never stops a payment.** The sats have already moved. A relay or a
