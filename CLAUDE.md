@@ -68,8 +68,8 @@ A **reference repo with six parts**, none of which is an application.
    layout, so never carry one over to the other. Chad decided: one record per
    automatic payment, not per show, and no `p` tag, so it never pings the
    artist. Since 2026-12-30 the listener may also choose an anonymous record, under the
-   app's own key, with nothing about them and no proof of payment (his words:
-   "the same setting as boosts do with my feed, anon or none"). `boostmebitch`
+   app's own key, with no name and no key of theirs, and no proof of payment (his
+   words: "the same setting as boosts do with my feed, anon or none"). `boostmebitch`
    writes this form on its alpha site only; correct the draft's status when that
    changes. Read its
    privacy section first: records under a listener's own key are a public

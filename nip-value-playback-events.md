@@ -231,8 +231,8 @@ what this format has no place for.
 ### An anonymous record
 
 The app signs it with its own key, for a listener who chose that. It says what was
-paid, how much and when it settled, and **nothing about the listener, and nothing
-that ties two of their records together.** All other rules stay.
+paid, where it was heard, how much and when it settled. **It has no name and no key
+of the listener.** All other rules stay.
 
 - **No `name`, no `position`, no `start` and no `end`.** The end of one record is
   the start of the next one, so these times would join the records of one listen.
@@ -425,7 +425,7 @@ they are off by default (rule 3).
 - **The key.** Sign with the listener's own key only after they turned the records
   on. For everyone else there is [the anonymous record](#an-anonymous-record), under
   the app's key. A pattern stays: some records of one show, a few minutes apart, can
-  be one listen.
+  be one listen, and a playlist that one person plays can point to them.
 - **The totals are easier to search than the records.** One `#d` filter shows who
   paid a song and how much, and a total never goes down. Ask for `33369` with its
   own switch, also off by default.
